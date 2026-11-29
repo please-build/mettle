@@ -21,7 +21,6 @@ go_library(
         "///third_party/go/github.com_golang_protobuf//ptypes/timestamp",
         "///third_party/go/github.com_klauspost_compress//zstd",
         "///third_party/go/github.com_peterebden_go-cli-init_v4//logging",
-        "///third_party/go/github.com_peterebden_go-copyfile//:go-copyfile",
         "///third_party/go/github.com_prometheus_client_golang//prometheus",
         "///third_party/go/github.com_prometheus_client_golang//prometheus/push",
         "///third_party/go/github.com_prometheus_common//expfmt",
@@ -49,12 +48,7 @@ go_library(
 
 go_test(
     name = "worker_test",
-    srcs = [
-        "action_info_test.go",
-        "cgroup_test.go",
-        "outputs_test.go",
-        "usage_test.go",
-    ],
+    srcs = glob(["*_test.go"]),
     deps = [
         ":worker",
         "///third_party/go/github.com_bazelbuild_remote-apis-sdks//go/pkg/command",

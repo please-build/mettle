@@ -148,12 +148,12 @@ func (w *worker) downloadAllFiles(ctx context.Context, files map[sdkdigest.Diges
 			})
 			continue
 		}
-		if w.fileCache != nil && w.fileCache.Retrieve(dg.Hash, filenames[0].Name, fileMode(filenames[0].IsExecutable)) {
+		if w.fileCache != nil && w.fileCache.Contains(dg.Hash) {
 			cacheHits.Inc()
 			w.cachedBytes += dg.Size
-			if err := w.linkAll(filenames); err != nil {
-				return err
-			}
+			fns := filenames
+			dg := dg
+			g.Go(func() error { return w.retrieveFromCache(ctx, fns, dg) })
 			continue
 		}
 		if dg.Size > maxBlobBatchSize {
@@ -323,6 +323,18 @@ func (w *worker) downloadFiles(ctx context.Context, files map[sdkdigest.Digest][
 		w.cache.Set(dg.Hash, data, int64(len(data)))
 	}
 	return nil
+}
+
+// retrieveFromCache copies a file from the local file cache, falling back to downloading it if that fails.
+func (w *worker) retrieveFromCache(ctx context.Context, files []fileNode, dg sdkdigest.Digest) error {
+	w.iolimiter <- struct{}{}
+	err := w.fileCache.Retrieve(dg.Hash, files[0].Name, fileMode(files[0].IsExecutable))
+	<-w.iolimiter
+	if err != nil {
+		log.Warning("Failed to retrieve %s from cache, will download: %s", dg.Hash, err)
+		return w.downloadFile(ctx, files, dg)
+	}
+	return w.linkAll(files)
 }
 
 // downloadFile downloads a single file to disk.

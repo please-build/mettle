@@ -6,16 +6,14 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-
-	"github.com/peterebden/go-copyfile"
 )
 
 // A cache implements a filesystem-based blob cache.
 // Since all the blobs are keyed by hash we don't have to worry about invalidation.
-// In normal use the server never writes it; we prefill a selected artifact list offline.
+// Downloaded blobs are stored if their path matches a configured prefix or part; nothing is evicted.
+// Files are always copied in and out (never linked) so actions cannot modify cache entries.
 type cache struct {
 	root     string
-	copier   copyfile.Copier
 	prefixes []string
 	parts    map[string]struct{}
 }
@@ -33,17 +31,15 @@ func newCache(root string, prefixes, parts []string) *cache {
 	return c
 }
 
+// Contains returns true if the cache has an entry for the given key.
+func (c *cache) Contains(key string) bool {
+	_, err := os.Stat(c.path(key))
+	return err == nil
+}
+
 // Retrieve copies a blob from the cache to the given location.
-// It returns true if retrieved.
-func (c *cache) Retrieve(key, dest string, mode os.FileMode) bool {
-	src := c.path(key)
-	if err := c.copier.LinkMode(src, dest, mode); err == nil {
-		return true
-	} else if !os.IsNotExist(err) {
-		log.Warning("Failed to retrieve %s from cache: %s", key, err)
-		return false
-	}
-	return false
+func (c *cache) Retrieve(key, dest string, mode os.FileMode) error {
+	return copyFile(c.path(key), dest, mode)
 }
 
 // RetrieveStream returns a file handle from the cache if it exists (or nil if not).
@@ -102,11 +98,65 @@ func (c *cache) store(src, key string) {
 	dest := c.path(key)
 	if _, err := os.Stat(dest); err == nil {
 		log.Debug("Artifact %s already exists in cache, not storing", key)
-	} else if err := os.MkdirAll(path.Dir(dest), os.ModeDir|0755); err != nil {
-		log.Warning("Failed to store %s in cache: %s", src, err)
-	} else if err := c.copier.LinkMode(src, dest, 0555); err != nil {
+		return
+	}
+	if err := c.storeAtomically(src, dest); err != nil {
 		log.Warning("Failed to store %s in cache: %s", src, err)
 	}
+}
+
+// storeAtomically copies src to a temporary file next to dest, then renames it into place
+// so a partially written entry is never visible.
+func (c *cache) storeAtomically(src, dest string) error {
+	dir := path.Dir(dest)
+	if err := os.MkdirAll(dir, os.ModeDir|0755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := copyInto(f, src, 0444); err != nil {
+		os.Remove(f.Name())
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(f.Name())
+		return err
+	}
+	if err := os.Rename(f.Name(), dest); err != nil {
+		os.Remove(f.Name())
+		return err
+	}
+	return nil
+}
+
+// copyFile copies src to dest, overwriting it if it exists, and sets the given mode on it.
+func copyFile(src, dest string, mode os.FileMode) error {
+	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+	if err != nil {
+		return err
+	}
+	if err := copyInto(f, src, mode); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// copyInto copies the contents of src into the already-open file and sets the given mode on it.
+// The caller is responsible for closing the file.
+func copyInto(f *os.File, src string, mode os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if _, err := io.Copy(f, in); err != nil {
+		return err
+	}
+	return f.Chmod(mode)
 }
 
 // path returns the file path for a cache item
