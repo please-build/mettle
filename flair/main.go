@@ -60,7 +60,7 @@ func newReplicator(geometry map[string]string, replicas int, loadBalance bool) *
 		return nil
 	}
 	t := trie.New(func(address string) (*grpc.ClientConn, error) {
-		return grpcutil.Dial(address, opts.ConnTLS, opts.CA, opts.GRPC.TokenFile)
+		return grpcutil.Dial(address, opts.ConnTLS, opts.CA, opts.GRPC.TokenFile, "flair")
 	})
 	if err := t.AddAll(geometry); err != nil {
 		log.Fatalf("Failed to create trie for provided geometry: %s", err)

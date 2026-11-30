@@ -148,7 +148,7 @@ type collector struct {
 }
 
 func newCollector(ctx context.Context, url, instanceName, tokenFile string, tls, dryRun bool, minAge time.Duration) (*collector, error) {
-	client, err := rexclient.New(ctx, instanceName, url, tls, tokenFile)
+	client, err := rexclient.New(ctx, instanceName, url, tls, tokenFile, "purity")
 	if err != nil {
 		return nil, err
 	}

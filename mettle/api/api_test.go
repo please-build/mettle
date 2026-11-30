@@ -916,7 +916,7 @@ func (t *recordingTopic) Close() error                           { return nil }
 // newRecordingServer returns a server whose request & pre-response topics record to the returned log.
 // The given function is called before each request is sent.
 func newRecordingServer(t *testing.T, onRequest func() error) (*server, *sentLog) {
-	client, err := rexclient.New(t.Context(), "test", setupCASServer(t.Context()), false, "")
+	client, err := rexclient.New(t.Context(), "test", setupCASServer(t.Context()), false, "", "")
 	require.NoError(t, err)
 	l := &sentLog{}
 	s := newTestServer()
