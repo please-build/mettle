@@ -29,8 +29,7 @@ func (h *recordingHealth) Watch(_ *hpb.HealthCheckRequest, stream hpb.Health_Wat
 	return stream.Send(&hpb.HealthCheckResponse{Status: hpb.HealthCheckResponse_SERVING})
 }
 
-// forwardingHealth is a minimal proxy that forwards calls using the context it was handed,
-// in the same way Flair forwards requests to its backends.
+// forwardingHealth forwards calls in the same way Flair forwards requests to its backends.
 type forwardingHealth struct {
 	hpb.UnimplementedHealthServer
 	backend hpb.HealthClient
@@ -52,7 +51,6 @@ func (f forwardingHealth) Watch(req *hpb.HealthCheckRequest, stream hpb.Health_W
 	return stream.Send(resp)
 }
 
-// serve starts s on a local port, returning its address. It is stopped when the test ends.
 func serve(t *testing.T, lis net.Listener, s *grpc.Server) string {
 	t.Helper()
 	go s.Serve(lis)
@@ -60,7 +58,6 @@ func serve(t *testing.T, lis net.Listener, s *grpc.Server) string {
 	return lis.Addr().String()
 }
 
-// serveBackend starts a plain gRPC server hosting the given health server.
 func serveBackend(t *testing.T, h hpb.HealthServer) string {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -92,9 +89,7 @@ func handledCount(t *testing.T, method, clientType string) float64 {
 	return 0
 }
 
-// TestServerMetricsClientType checks that the server's gRPC metrics carry a client_type label
-// populated from the Mettle-Client-Type header, and that it is empty when no header is sent.
-// It goes through a real server and client so it covers both ends of the header.
+// TestServerMetricsClientType checks that gRPC metrics carry a client_type label.
 func TestServerMetricsClientType(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -123,8 +118,7 @@ func TestServerMetricsClientType(t *testing.T) {
 	}
 }
 
-// TestDialOptionsClientType checks that DialOptions (used by the Remote Execution SDK clients
-// in rexclient) attach the client type header to outgoing requests.
+// TestDialOptionsClientType checks that the DialOptions attach the client type header to outgoing requests.
 func TestDialOptionsClientType(t *testing.T) {
 	backend := &recordingHealth{}
 	conn, err := grpc.NewClient(serveBackend(t, backend), append(DialOptions("", "client-type"), grpc.WithTransportCredentials(insecure.NewCredentials()))...)
@@ -137,10 +131,7 @@ func TestDialOptionsClientType(t *testing.T) {
 	assert.Equal(t, []string{"client-type"}, backend.md.Get(ClientTypeHeader))
 }
 
-// TestProxyClientType checks that a server with ProxyName set (as Flair does) forwards the incoming
-// client type to its backends prefixed with its name, for both unary and streaming calls.
-// The proxy's own connection to the backend is dialled with backendType to check that a default
-// client type on that connection doesn't produce a second header or override the forwarded one.
+// TestProxyClientType checks that the client-type is proxied correctly, prefixing any incoming client type.
 func TestProxyClientType(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
