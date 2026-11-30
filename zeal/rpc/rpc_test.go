@@ -47,7 +47,7 @@ func newTestServer(t *testing.T) (*server, string, *atomic.Int64) {
 		w.Write(content)
 	}))
 	t.Cleanup(h.Close)
-	client, err := rexclient.New(t.Context(), "mettle", fmt.Sprintf("127.0.0.1:%d", elanPort), false, "")
+	client, err := rexclient.New(t.Context(), "mettle", fmt.Sprintf("127.0.0.1:%d", elanPort), false, "", "")
 	require.NoError(t, err)
 	srv := &server{
 		client:        retryablehttp.NewClient(),

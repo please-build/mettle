@@ -15,19 +15,23 @@ import (
 
 // Dial is a convenience function wrapping up some common gRPC functionality.
 // If the URL is prefixed by a protocol (grpc:// or grpcs://) that overrides the TLS flag.
-func Dial(address string, tls bool, caFile, tokenFile string) (*grpc.ClientConn, error) {
+// The client type, if non-empty, is sent as the mettle-client-type header on all requests that don't already set one.
+func Dial(address string, tls bool, caFile, tokenFile, clientType string) (*grpc.ClientConn, error) {
 	address, tls = parseAddress(address, tls)
-	return grpc.Dial(address, append(DialOptions(tokenFile), tlsOpt(tls, caFile))...)
+	return grpc.Dial(address, append(DialOptions(tokenFile, clientType), tlsOpt(tls, caFile))...)
 }
 
 // DialOptions returns some common dial options.
-func DialOptions(tokenFile string) []grpc.DialOption {
+func DialOptions(tokenFile, clientType string) []grpc.DialOption {
 	opts := []grpc.DialOption{
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(419430400)),
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
 			Time:    20 * time.Second,
 			Timeout: 20 * time.Second,
 		}),
+	}
+	if clientType != "" {
+		opts = append(opts, clientTypeDialOptions(clientType)...)
 	}
 	if tokenFile == "" {
 		return opts

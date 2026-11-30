@@ -221,7 +221,7 @@ func serve(ctx context.Context, opts Opts) (*grpc.Server, net.Listener, error) {
 	}
 
 	log.Notice("Contacting CAS server on %s...", opts.StorageURL)
-	client, err := rexclient.New(ctx, name, opts.StorageURL, opts.StorageTLS, "")
+	client, err := rexclient.New(ctx, name, opts.StorageURL, opts.StorageTLS, "", "apiserver")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -344,7 +344,7 @@ func getExecutions(ctx context.Context, opts grpcutil.Opts, apiURL string, connT
 		log.Notice("No API URL provided, will not request inflight executions")
 		return map[string]*job{}, nil
 	}
-	conn, err := grpcutil.Dial(apiURL, connTLS, opts.CertFile, opts.TokenFile)
+	conn, err := grpcutil.Dial(apiURL, connTLS, opts.CertFile, opts.TokenFile, "apiserver")
 	if err != nil {
 		return nil, err
 	}

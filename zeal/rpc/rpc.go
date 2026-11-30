@@ -62,7 +62,7 @@ func init() {
 
 // ServeForever serves on the given port until terminated.
 func ServeForever(ctx context.Context, opts grpcutil.Opts, storage string, secureStorage bool, parallelism int, headers map[string]map[string]string, auth map[string]string, forceCasCheck bool) {
-	client := rexclient.MustNew(ctx, "mettle", storage, secureStorage, opts.TokenFile)
+	client := rexclient.MustNew(ctx, "mettle", storage, secureStorage, opts.TokenFile, "zeal")
 	srv := &server{
 		client:        retryablehttp.NewClient(),
 		storageClient: client,

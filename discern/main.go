@@ -77,7 +77,7 @@ func main() {
 		}
 		return
 	}
-	client := rexclient.MustNew(ctx, opts.Storage.InstanceName, opts.Storage.Storage, opts.Storage.TLS, "")
+	client := rexclient.MustNew(ctx, opts.Storage.InstanceName, opts.Storage.Storage, opts.Storage.TLS, "", "discern")
 	defer client.Close()
 	if cmd == "diff" {
 		diff(ctx, client)

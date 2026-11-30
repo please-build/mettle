@@ -144,7 +144,7 @@ func testMain(m *testing.M) int {
 	go s.Serve(lis)
 	defer s.Stop()
 
-	conn, err := grpcutil.Dial(lis.Addr().String(), false, "", "")
+	conn, err := grpcutil.Dial(lis.Addr().String(), false, "", "", "")
 	if err != nil {
 		log.Fatalf("%s", err)
 	}

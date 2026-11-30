@@ -21,6 +21,7 @@ import (
 )
 
 var serverMetrics = grpc_prometheus.NewServerMetrics(
+	grpc_prometheus.WithContextLabels(clientTypeLabel),
 	grpc_prometheus.WithServerHandlingTimeHistogram(
 		grpc_prometheus.WithHistogramBuckets([]float64{0.001, 0.01, 0.1, 0.3, 0.6, 1, 3, 6, 9, 20, 30, 60, 90, 120}),
 		func(opts *prometheus.HistogramOpts) {
@@ -40,6 +41,7 @@ type Opts struct {
 	CertFile      string `short:"c" long:"cert_file" description:"Cert file to load TLS credentials from"`
 	TLSMinVersion string `long:"tls-min-version" choice:"1.2" choice:"1.3" default:"1.3" description:"TLS minimum version allowed on new connections"`
 	NoHealth      bool   `no-flag:"true" description:"Used internally to indicate when we don't want to automatically add a healthcheck."`
+	ProxyName     string `no-flag:"true" description:"Used internally by proxies to prefix the client type forwarded to backends with this name."`
 
 	AuthConfig string `long:"auth_config_file" env:"AUTH_CONFIG_FILE" description:"Config file for authentication. Overrides --token_file and --auth_all if set."`
 	TokenFile  string `long:"token_file" env:"TOKEN_FILE" description:"File containing a pre-shared token that clients must provide as authentication."`
@@ -56,19 +58,26 @@ func NewServer(ctx context.Context, opts Opts) (net.Listener, *grpc.Server) {
 	}
 	log.Notice("Listening on %s:%d", opts.Host, opts.Port)
 
+	unary := []grpc.UnaryServerInterceptor{
+		LogUnaryRequests,
+		serverMetrics.UnaryServerInterceptor(grpc_prometheus.WithLabelsFromContext(clientTypeLabels)),
+		grpc_recovery.UnaryServerInterceptor(),
+		unaryAuthInterceptor(auth),
+	}
+	stream := []grpc.StreamServerInterceptor{
+		LogStreamRequests,
+		serverMetrics.StreamServerInterceptor(grpc_prometheus.WithLabelsFromContext(clientTypeLabels)),
+		grpc_recovery.StreamServerInterceptor(),
+		streamAuthInterceptor(auth),
+	}
+	if opts.ProxyName != "" {
+		unary = append(unary, proxyUnaryInterceptor(opts.ProxyName))
+		stream = append(stream, proxyStreamInterceptor(opts.ProxyName))
+	}
+
 	s := grpc.NewServer(OptionalTLS(opts.KeyFile, opts.CertFile, opts.TLSMinVersion,
-		grpc.ChainUnaryInterceptor(
-			LogUnaryRequests,
-			serverMetrics.UnaryServerInterceptor(),
-			grpc_recovery.UnaryServerInterceptor(),
-			unaryAuthInterceptor(auth),
-		),
-		grpc.ChainStreamInterceptor(
-			LogStreamRequests,
-			serverMetrics.StreamServerInterceptor(),
-			grpc_recovery.StreamServerInterceptor(),
-			streamAuthInterceptor(auth),
-		),
+		grpc.ChainUnaryInterceptor(unary...),
+		grpc.ChainStreamInterceptor(stream...),
 		grpc.MaxRecvMsgSize(419430400), // 400MB
 		grpc.MaxSendMsgSize(419430400),
 	)...)

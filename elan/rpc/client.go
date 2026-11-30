@@ -16,7 +16,7 @@ import (
 // If a scheme is given (gs:// etc) it assumes it is a bucket URL and uses that (with some
 // default settings etc). The tls and tokenFile arguments are ignored in this case.
 // If no scheme is given it assumes a gRPC URL and creates a remote client communicating using the API.
-func New(ctx context.Context, url string, tls bool, tokenFile string) (Client, error) {
+func New(ctx context.Context, url string, tls bool, tokenFile, clientType string) (Client, error) {
 	// We can't use url.Parse here because it tends to put too much into the scheme (e.g. example.org:8080 -> scheme:example.org)
 	if strings.Contains(url, "://") {
 		return &elanClient{
@@ -24,7 +24,7 @@ func New(ctx context.Context, url string, tls bool, tokenFile string) (Client, e
 			timeout: 3 * time.Minute,
 		}, nil
 	}
-	client, err := rexclient.New(ctx, "mettle", url, tls, tokenFile)
+	client, err := rexclient.New(ctx, "mettle", url, tls, tokenFile, clientType)
 	if err != nil {
 		return nil, err
 	}

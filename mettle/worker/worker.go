@@ -353,7 +353,7 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 			return nil, fmt.Errorf("Error checking sandbox tool: %s", err)
 		}
 	}
-	client, err := elan.New(ctx, opts.Storage, opts.SecureStorage, opts.TokenFile)
+	client, err := elan.New(ctx, opts.Storage, opts.SecureStorage, opts.TokenFile, "worker")
 	if err != nil {
 		return nil, err
 	}
@@ -424,7 +424,7 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 	if opts.Lucidity != "" {
 		w.lucidChan = make(chan *lpb.Worker, 100)
 		log.Notice("Dialling Lucidity...")
-		conn, err := grpcutil.Dial(opts.Lucidity, true, "", opts.TokenFile) // CA is currently not configurable.
+		conn, err := grpcutil.Dial(opts.Lucidity, true, "", opts.TokenFile, "worker") // CA is currently not configurable.
 		if err != nil {
 			return nil, fmt.Errorf("Failed to dial Lucidity server: %s", err)
 		}
