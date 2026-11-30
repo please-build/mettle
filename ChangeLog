@@ -1,3 +1,9 @@
+Version 11.20.0
+    * Plumb contexts through everything (#385)
+    * Remove existence checks when writing CAS blobs to persistent storage (#387)
+    * Add a more powerful auth setup (#384)
+    * Add a client_type label to gRPC metrics based on gRPC metadata headers (#389)
+
 Version 11.19.6
 ---------------
 	* Elan: Make BatchReadBlobs pipeline its calls to Redis to reduce number of Redis connections (#383)
