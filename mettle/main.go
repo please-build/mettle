@@ -64,6 +64,8 @@ var opts = struct {
 		Timeout           flags.Duration          `long:"timeout" hidden:"true" description:"Deprecated, has no effect."`
 		MinDiskSpace      flags.ByteSize          `long:"min_disk_space" default:"1G" description:"Don't accept builds unless at least this much disk space is available"`
 		MemoryThreshold   float64                 `long:"memory_threshold" default:"100.0" description:"Don't accept builds unless available memory is under this percentage"`
+		WarnMemory        flags.ByteSize          `long:"warn_action_memory" description:"Log a warning for any action whose peak working set (memory.current less inactive file cache) in the worker's cgroup exceeds this. 0 disables it."`
+		WarnCPU           float64                 `long:"warn_action_cpu" description:"Log a warning for any action that used more than this many CPU cores on average over its execution. 0 disables it."`
 		ConnCheck         string                  `long:"connectivity_check" choice:"gstatic" choice:"firefox" description:"Run an HTTP connectivity check periodically to verify if HTTP access is working"`
 		ConnCheckPeriod   flags.Duration          `long:"connectivity_check_period" default:"1h" description:"Periodicity to re-check connectivity at"`
 		VersionFile       string                  `long:"version_file" description:"File containing version tag"`
@@ -91,6 +93,8 @@ var opts = struct {
 		Timeout         flags.Duration          `long:"timeout" hidden:"true" description:"Deprecated, has no effect."`
 		MinDiskSpace    flags.ByteSize          `long:"min_disk_space" default:"1G" description:"Don't accept builds unless at least this much disk space is available"`
 		MemoryThreshold float64                 `long:"memory_threshold" default:"100.0" description:"Don't accept builds unless available memory is under this percentage"`
+		WarnMemory      flags.ByteSize          `long:"warn_action_memory" description:"Log a warning for any action whose peak working set (memory.current less inactive file cache) in the worker's cgroup exceeds this. 0 disables it."`
+		WarnCPU         float64                 `long:"warn_action_cpu" description:"Log a warning for any action that used more than this many CPU cores on average over its execution. 0 disables it."`
 		ConnCheck       string                  `long:"connectivity_check" choice:"gstatic" choice:"firefox" description:"Run an HTTP connectivity check periodically to verify if HTTP access is working"`
 		ConnCheckPeriod flags.Duration          `long:"connectivity_check_period" default:"1h" description:"Periodicity to re-check connectivity at"`
 		VersionFile     string                  `long:"version_file" description:"File containing version tag"`
@@ -208,6 +212,8 @@ func main() {
 				LargeBlobSize:   opts.Dual.Redis.MaxSize,
 				MinDiskSpace:    int64(opts.Dual.MinDiskSpace),
 				MemoryThreshold: opts.Dual.MemoryThreshold,
+				WarnMemory:      int64(opts.Dual.WarnMemory),
+				WarnCPU:         opts.Dual.WarnCPU,
 				VersionFile:     opts.Dual.VersionFile,
 				Costs:           opts.Dual.Costs,
 				PreflightAction: opts.Dual.PreflightAction,
@@ -248,6 +254,8 @@ func main() {
 			LargeBlobSize:     opts.Worker.Redis.MaxSize,
 			MinDiskSpace:      int64(opts.Worker.MinDiskSpace),
 			MemoryThreshold:   opts.Worker.MemoryThreshold,
+			WarnMemory:        int64(opts.Worker.WarnMemory),
+			WarnCPU:           opts.Worker.WarnCPU,
 			VersionFile:       opts.Worker.VersionFile,
 			Costs:             opts.Worker.Costs,
 			AckExtension:      time.Duration(opts.Worker.Queues.AckExtension),

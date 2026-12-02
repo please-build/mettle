@@ -50,8 +50,10 @@ go_library(
 go_test(
     name = "worker_test",
     srcs = [
+        "action_info_test.go",
         "cgroup_test.go",
         "outputs_test.go",
+        "usage_test.go",
     ],
     deps = [
         ":worker",
@@ -61,8 +63,11 @@ go_test(
         "///third_party/go/github.com_bazelbuild_remote-apis-sdks//go/pkg/uploadinfo",
         "///third_party/go/github.com_bazelbuild_remote-apis//build/bazel/remote/execution/v2",
         "///third_party/go/github.com_golang_protobuf//proto",
+        "///third_party/go/github.com_sirupsen_logrus//:logrus",
+        "///third_party/go/github.com_sirupsen_logrus//hooks/test",
         "///third_party/go/github.com_stretchr_testify//assert",
         "///third_party/go/github.com_stretchr_testify//require",
+        "///third_party/go/google.golang.org_protobuf//types/known/durationpb",
         "//rexclient",
     ],
 )
