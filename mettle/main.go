@@ -151,8 +151,9 @@ jobs until an update is sent for each; the suggestion here is to wait for > 1 mi
 (after which each live job should have sent an update, and the new server will know about
 it). This is easy to arrange in a managed environment like Kubernetes.
 
-The worker supports a file-based cache; this is populated initially using the 'cache'
-command and is not updated by it at runtime. This works off the observation that total
+The worker supports a file-based cache in --cache.dir. Downloaded blobs whose paths match
+--cache.prefix or contain a component matching --cache.part are stored in it and reused by
+later actions; it is never evicted from. This works off the observation that total
 downloaded bytes probably follow a power law distribution with a few relatively rarely
 updated blobs dominating much of the data downloaded.
 `,
