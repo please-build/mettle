@@ -185,6 +185,8 @@ type Opts struct {
 	LargeBlobSize     int64
 	MinDiskSpace      int64
 	MemoryThreshold   float64
+	WarnMemory        int64   // Peak working set in bytes above which an action is logged. 0 disables it.
+	WarnCPU           float64 // Average CPU cores above which an action is logged. 0 disables it.
 	VersionFile       string
 	Costs             map[string]mettlecli.Currency
 	AckExtension      time.Duration
@@ -386,6 +388,8 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 		startTime:       time.Now(),
 		diskSpace:       opts.MinDiskSpace,
 		memoryThreshold: opts.MemoryThreshold,
+		warnMemory:      opts.WarnMemory,
+		warnCPU:         opts.WarnCPU,
 		instanceName:    opts.InstanceName,
 		costs:           map[string]*bbru.MonetaryResourceUsage_Expense{},
 		metricTicker:    time.NewTicker(5 * time.Minute),
@@ -469,11 +473,14 @@ type worker struct {
 	startTime       time.Time
 	diskSpace       int64
 	memoryThreshold float64
+	warnMemory      int64   // See Opts.WarnMemory
+	warnCPU         float64 // See Opts.WarnCPU
 	costs           map[string]*bbru.MonetaryResourceUsage_Expense
 	metricTicker    *time.Ticker
 
 	// These properties are per-action and reset each time.
 	actionDigest    *pb.Digest
+	action          *actionInfo // Describes the action being run, nil between actions
 	metadata        *pb.ExecutedActionMetadata
 	downloadedBytes int64
 	cachedBytes     int64
@@ -528,6 +535,7 @@ func (w *worker) RunTask(ctx context.Context) (*pb.ExecuteResponse, error) {
 	}
 	w.currentMsg = nil
 	w.actionDigest = nil
+	w.action = nil
 	return response, err
 }
 
@@ -595,6 +603,7 @@ func (w *worker) runTaskRequest(ctx context.Context, req *pb.ExecuteRequest) *pb
 			Status: status,
 		}
 	}
+	w.action = newActionInfo(action, command)
 	if status := w.prepareDir(ctx, action, command); status != nil {
 		logr.WithFields(logrus.Fields{
 			"hash":   w.actionDigest.Hash,
@@ -1148,9 +1157,9 @@ func (w *worker) observeSysUsage(cmd *exec.Cmd, execDuration float64) {
 	}
 	rusage := cmd.ProcessState.SysUsage().(*syscall.Rusage)
 	peakMemory.Observe(w.peakMemoryMB(rusage))
-	ssec, snsec := rusage.Stime.Unix()
-	usec, unsec := rusage.Utime.Unix()
-	cpuUsage.Observe((float64(ssec+usec) + float64(snsec+unsec)/1000000000) / execDuration)
+	userSeconds, systemSeconds := timevalSeconds(rusage.Utime), timevalSeconds(rusage.Stime)
+	cpuUsage.Observe((userSeconds + systemSeconds) / execDuration)
+	w.warnIfCPUOverLimit(userSeconds, systemSeconds, execDuration)
 	// Add this to the metadata.
 	any, err := ptypes.MarshalAny(&bbru.POSIXResourceUsage{
 		UserTime:                   toDuration(rusage.Utime),
@@ -1195,6 +1204,12 @@ func (w *worker) observeCosts() {
 		return
 	}
 	w.metadata.AuxiliaryMetadata = append(w.metadata.AuxiliaryMetadata, any)
+}
+
+// timevalSeconds converts a Timeval to seconds.
+func timevalSeconds(tv syscall.Timeval) float64 {
+	sec, nsec := tv.Unix()
+	return float64(sec) + float64(nsec)/1e9
 }
 
 func toDuration(tv syscall.Timeval) *bbru.Duration {

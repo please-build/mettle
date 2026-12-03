@@ -290,4 +290,46 @@ func (w *worker) observeCgroupMemory() {
 		"maxEventsDelta": s.maxEventsDelta,
 		"oomKillDelta":   s.oomKillDelta,
 	}).Info("Cgroup memory")
+	w.warnIfMemoryOverLimit(s)
+}
+
+// warnIfMemoryOverLimit logs a warning if the action's peak working set exceeded the limit set by
+// --warn_action_memory. The working set is what counts towards a pod's memory request, so it is compared rather
+// than the rise, which leaves out the worker's own baseline. The line carries the action's hash and a description of
+// the action (see actionFields).
+func (w *worker) warnIfMemoryOverLimit(s *cgroupMemSample) {
+	if w.warnMemory <= 0 || s.peakWSBytes <= w.warnMemory {
+		return
+	}
+	fields := w.actionFields()
+	fields["hash"] = w.actionDigest.GetHash()
+	fields["stage"] = "memory_over_limit"
+	fields["peakWSMB"] = s.peakWSBytes / mb
+	fields["baselineWSMB"] = s.baselineWSBytes / mb
+	fields["memoryRiseMB"] = s.memoryRiseBytes() / mb
+	fields["limitMB"] = s.limitBytes / mb
+	fields["warnMB"] = w.warnMemory / mb
+	logr.WithFields(fields).Warn("Action over memory limit")
+}
+
+// warnIfCPUOverLimit logs a warning if the action used more CPU cores on average over its execution than the limit
+// set by --warn_action_cpu. The CPU time is that of the action's process and the children it waited for, as reported
+// by the kernel. Like the memory warning it carries the action's hash and a description of the action.
+func (w *worker) warnIfCPUOverLimit(userSeconds, systemSeconds, execSeconds float64) {
+	if w.warnCPU <= 0 || execSeconds <= 0 {
+		return
+	}
+	cores := (userSeconds + systemSeconds) / execSeconds
+	if cores <= w.warnCPU {
+		return
+	}
+	fields := w.actionFields()
+	fields["hash"] = w.actionDigest.GetHash()
+	fields["stage"] = "cpu_over_limit"
+	fields["userCPUSeconds"] = userSeconds
+	fields["systemCPUSeconds"] = systemSeconds
+	fields["execSeconds"] = execSeconds
+	fields["avgCores"] = cores
+	fields["warnCores"] = w.warnCPU
+	logr.WithFields(fields).Warn("Action over CPU limit")
 }
