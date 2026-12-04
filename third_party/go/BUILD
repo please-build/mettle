@@ -4000,7 +4000,7 @@ go_repo(
 go_repo(
     licences = ["BSD-2-Clause"],
     module = "github.com/rabbitmq/amqp091-go",
-    version = "v1.10.0",
+    version = "v1.17.0",
 )
 
 go_repo(
