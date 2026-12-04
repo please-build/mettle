@@ -1,3 +1,7 @@
+Version 11.21.0
+---------------
+    * Mettle: Support RabbitMQ queues (#394)
+
 Version 11.20.2
 ---------------
     * Elan/Mettle: Add logging and improve metrics for failed conditional writes (#393)
