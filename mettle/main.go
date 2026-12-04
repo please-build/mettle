@@ -133,8 +133,10 @@ It can be configured in one of two modes; either as an API server or a worker. T
 API server provides the gRPC API that others contact to request execution of tasks.
 Meanwhile the workers perform the actual execution of tasks.
 
-The two server types communicate via a pub/sub queue. The only configuration usefully
-supported for this is using GCP Cloud Pub/Sub via a gcppubsub:// URL. The queues and
+The two server types communicate via a pub/sub queue. This can be GCP Cloud Pub/Sub via
+gcppubsub:// URLs, or RabbitMQ via rabbit:// URLs (with the server given by RABBIT_SERVER_URL).
+For RabbitMQ, topics are fanout exchanges and subscriptions are queues bound to them; it has no
+ordering keys so the API server should run with --num_pollers=1. The queues and
 subscriptions must currently be set up manually.
 For testing purposes it can be configured in a dual setup where it performs both
 roles and in this setup it can be set up with an in-memory queue using a mem:// URL.

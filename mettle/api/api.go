@@ -219,6 +219,9 @@ func serve(ctx context.Context, opts Opts) (*grpc.Server, net.Listener, error) {
 	if queueOpts.NumPollers < 1 {
 		return nil, nil, fmt.Errorf("num_pollers must be greater than 1, got: %d", queueOpts.NumPollers)
 	}
+	if queueOpts.NumPollers > 1 && strings.HasPrefix(queueOpts.ResponseQueue, "rabbit://") {
+		log.Warning("num_pollers is %d; RabbitMQ has no ordering keys so responses may be processed out of order unless it is 1", queueOpts.NumPollers)
+	}
 
 	log.Notice("Contacting CAS server on %s...", opts.StorageURL)
 	client, err := rexclient.New(ctx, name, opts.StorageURL, opts.StorageTLS, "", "apiserver")
@@ -445,10 +448,7 @@ func (s *server) Execute(req *pb.ExecuteRequest, stream pb.Execution_ExecuteServ
 	b, _ := proto.Marshal(req)
 	ctx, cancel := context.WithTimeout(stream.Context(), timeout)
 	defer cancel()
-	if err := topic.Send(ctx, &pubsub.Message{
-		Body:     b,
-		Metadata: platform,
-	}); err != nil {
+	if err := common.Publish(ctx, topic, b, platform); err != nil {
 		requestPublishFailure.Inc()
 		log.Error("Failed to submit work to stream: %s", err)
 		s.mutex.Lock()

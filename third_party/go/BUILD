@@ -3996,3 +3996,15 @@ go_repo(
     module = "github.com/hashicorp/golang-lru/v2",
     version = "v2.0.7",
 )
+
+go_repo(
+    licences = ["BSD-2-Clause"],
+    module = "github.com/rabbitmq/amqp091-go",
+    version = "v1.10.0",
+)
+
+go_repo(
+    licences = ["Apache-2.0"],
+    module = "gocloud.dev/pubsub/rabbitpubsub",
+    version = "v0.46.0",
+)
