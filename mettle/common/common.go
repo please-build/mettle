@@ -17,6 +17,7 @@ import (
 	"github.com/golang/protobuf/proto"
 	"github.com/golang/protobuf/ptypes"
 	"github.com/peterebden/go-cli-init/v4/logging"
+	amqp "github.com/rabbitmq/amqp091-go"
 	"gocloud.dev/pubsub"
 	"google.golang.org/genproto/googleapis/longrunning"
 	pspb "google.golang.org/genproto/googleapis/pubsub/v1"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/please-build/mettle/mettle/mempubsub" // Register our custom mempubsub scheme
 	_ "gocloud.dev/pubsub/gcppubsub"                  // And gocloud's gcppubsub provider
+	_ "gocloud.dev/pubsub/rabbitpubsub"               // And gocloud's rabbitpubsub provider
 )
 
 var log = logging.MustGetLogger()
@@ -36,6 +38,11 @@ var subMutex sync.Mutex
 
 // workerKey is the metadata key we set to identify workers in messages.
 const workerKey = "build.please.mettle.worker"
+
+// rabbitTimestampHeader carries the publish time (in Unix milliseconds) of RabbitMQ messages.
+// It matches the header set by RabbitMQ's set_header_timestamp message interceptor, so the broker can
+// be configured to overwrite it with its own clock.
+const rabbitTimestampHeader = "timestamp_in_ms"
 
 // MustOpenSubscription opens a subscription, which must have been created ahead of time.
 // It dies on any errors. `batchSize` controls how many messages can receive at a time.
@@ -71,7 +78,11 @@ func limitBatchSize(in, size string) string {
 		panic(err)
 	}
 	v := u.Query()
-	v.Add("max_recv_batch_size", size)
+	if u.Scheme == "rabbit" {
+		v.Add("prefetch_count", size)
+	} else {
+		v.Add("max_recv_batch_size", size)
+	}
 	u.RawQuery = v.Encode()
 	return u.String()
 }
@@ -106,8 +117,20 @@ type Shutdownable interface {
 	Shutdown(context.Context) error
 }
 
-// PublishWithOrderingKey publishes a message and sets the ordering key if possible
-// (i.e. if it is a GCP Pub/Sub message, otherwise no).
+// Publish publishes a message to a topic, setting any driver-specific properties we need.
+func Publish(ctx context.Context, topic *pubsub.Topic, body []byte, metadata map[string]string) error {
+	return topic.Send(ctx, &pubsub.Message{
+		Body: body,
+		BeforeSend: func(asFunc func(interface{}) bool) error {
+			setRabbitProperties(asFunc)
+			return nil
+		},
+		Metadata: metadata,
+	})
+}
+
+// PublishWithOrderingKey publishes a message and sets the ordering key if the driver supports it.
+// RabbitMQ has no ordering keys; it relies on queue order instead.
 // The worker name will be attached to the outgoing message as metadata.
 func PublishWithOrderingKey(ctx context.Context, topic *pubsub.Topic, body []byte, key, workerName string) error {
 	return topic.Send(ctx, &pubsub.Message{
@@ -123,11 +146,29 @@ func PublishWithOrderingKey(ctx context.Context, topic *pubsub.Topic, body []byt
 				om.Key = key
 				return nil
 			}
+			if setRabbitProperties(asFunc) {
+				return nil
+			}
 			log.Warning("Failed to set ordering key on message")
 			return nil
 		},
 		Metadata: map[string]string{workerKey: workerName},
 	})
+}
+
+// setRabbitProperties marks an outgoing RabbitMQ message as persistent and stamps it with the publish time.
+// It returns false if the message is not a RabbitMQ one.
+func setRabbitProperties(asFunc func(interface{}) bool) bool {
+	var pub *amqp.Publishing
+	if !asFunc(&pub) {
+		return false
+	}
+	pub.DeliveryMode = amqp.Persistent
+	if pub.Headers == nil {
+		pub.Headers = amqp.Table{}
+	}
+	pub.Headers[rabbitTimestampHeader] = time.Now().UnixMilli()
+	return true
 }
 
 // PublishTime returns the time a message was originally published, or the zero time if the driver doesn't record it.
@@ -136,6 +177,12 @@ func PublishTime(msg *pubsub.Message) time.Time {
 	var pm *pspb.PubsubMessage
 	if msg.As(&pm) && pm.PublishTime != nil {
 		return pm.PublishTime.AsTime()
+	}
+	var d amqp.Delivery
+	if msg.As(&d) {
+		if ms, err := strconv.ParseInt(msg.Metadata[rabbitTimestampHeader], 10, 64); err == nil {
+			return time.UnixMilli(ms)
+		}
 	}
 	return time.Time{}
 }
