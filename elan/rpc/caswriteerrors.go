@@ -97,7 +97,7 @@ func (s *server) recordFailedConditionalWrite(key, source string) {
 	s.markKnownBlob(key)
 	if s.failedConditionalWriteLogRate > 0 && rand.IntN(s.failedConditionalWriteLogRate) == 0 {
 		// We don't need to log the error itself; all it tells us is that there was a failed conditional write
-		log.Infof("Conditional write of %s from %s failed; blob already exists (logging 1 in %d)", key, source, s.failedConditionalWriteLogRate)
+		log.Warning("Conditional write of %s from %s failed; blob already exists (logging 1 in %d)", key, source, s.failedConditionalWriteLogRate)
 	}
 }
 
