@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"math/rand/v2"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -26,11 +27,19 @@ var rateLimitedWrites = prometheus.NewCounterVec(prometheus.CounterOpts{
 	Help:      "Number of CAS writes rejected by the storage backend as rate limited, partitioned by whether the blob was subsequently found to exist.",
 }, []string{"recovered"})
 
-var failedConditionalWrites = prometheus.NewCounter(prometheus.CounterOpts{
+// The sources of CAS writes, used as the label on failedConditionalWrites.
+const (
+	writeSourceBatchUpdate = "batch_update_blobs"
+	writeSourceByteStream  = "bytestream_write"
+	writeSourceWriteBlob   = "client_write_blob"
+	writeSourceUploadOne   = "client_upload"
+)
+
+var failedConditionalWrites = prometheus.NewCounterVec(prometheus.CounterOpts{
 	Namespace: "elan",
 	Name:      "failed_conditional_writes_total",
-	Help:      "Number of CAS writes rejected by the storage backend which failed the conditional write precondition.",
-})
+	Help:      "Number of CAS writes rejected by the storage backend which failed the conditional write precondition, partitioned by the source of the write.",
+}, []string{"source"})
 
 func init() {
 	prometheus.MustRegister(rateLimitedWrites)
@@ -53,10 +62,10 @@ func init() {
 //
 // The given context must not have been cancelled as a result of the error (otherwise we can't check).
 // Returns nil if the blob is found to exist, otherwise the original error.
-func (s *server) handleCASWriteError(ctx context.Context, key string, err error) error {
+// source identifies the write path (one of the writeSource constants) for metrics.
+func (s *server) handleCASWriteError(ctx context.Context, key, source string, err error) error {
 	if isFailedPrecondition(err) {
-		failedConditionalWrites.Inc()
-		s.markKnownBlob(key)
+		s.recordFailedConditionalWrite(key, source)
 		return nil
 	}
 	if !isRateLimited(err) {
@@ -79,6 +88,17 @@ func (s *server) handleCASWriteError(ctx context.Context, key string, err error)
 	}
 	rateLimitedWrites.WithLabelValues("false").Inc()
 	return err
+}
+
+// recordFailedConditionalWrite records that a conditional write failed because the blob already exists.
+// A random sample of occurrences are logged.
+func (s *server) recordFailedConditionalWrite(key, source string) {
+	failedConditionalWrites.WithLabelValues(source).Inc()
+	s.markKnownBlob(key)
+	if s.failedConditionalWriteLogRate > 0 && rand.IntN(s.failedConditionalWriteLogRate) == 0 {
+		// We don't need to log the error itself; all it tells us is that there was a failed conditional write
+		log.Warning("Conditional write of %s from %s failed; blob already exists (logging 1 in %d)", key, source, s.failedConditionalWriteLogRate)
+	}
 }
 
 // isFailedPrecondition returns true if the given error is a failed precondition (which is expected

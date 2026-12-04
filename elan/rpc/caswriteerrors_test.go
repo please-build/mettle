@@ -53,7 +53,7 @@ func setFastRechecks(t *testing.T) {
 func TestHandleCASWriteErrorNoError(t *testing.T) {
 	b := &fakeBucket{}
 	s := &server{bucket: b}
-	assert.NoError(t, s.handleCASWriteError(t.Context(), "cas/ab/abcd", nil))
+	assert.NoError(t, s.handleCASWriteError(t.Context(), "cas/ab/abcd", writeSourceWriteBlob, nil))
 	assert.Equal(t, 0, b.existsCalls)
 }
 
@@ -61,7 +61,7 @@ func TestHandleCASWriteErrorOtherError(t *testing.T) {
 	b := &fakeBucket{existsAfter: 1}
 	s := &server{bucket: b}
 	err := errors.New("kaboom")
-	assert.Equal(t, err, s.handleCASWriteError(t.Context(), "cas/ab/abcd", err))
+	assert.Equal(t, err, s.handleCASWriteError(t.Context(), "cas/ab/abcd", writeSourceWriteBlob, err))
 	assert.Equal(t, 0, b.existsCalls, "Should not check for existence on errors other than rate limiting")
 }
 
@@ -69,7 +69,7 @@ func TestHandleCASWriteErrorBlobAppears(t *testing.T) {
 	setFastRechecks(t)
 	b := &fakeBucket{existsAfter: 2}
 	s := &server{bucket: b}
-	assert.NoError(t, s.handleCASWriteError(t.Context(), "cas/ab/abcd", errRateLimited))
+	assert.NoError(t, s.handleCASWriteError(t.Context(), "cas/ab/abcd", writeSourceWriteBlob, errRateLimited))
 	assert.Equal(t, 2, b.existsCalls)
 }
 
@@ -77,7 +77,7 @@ func TestHandleCASWriteErrorBlobNeverAppears(t *testing.T) {
 	setFastRechecks(t)
 	b := &fakeBucket{}
 	s := &server{bucket: b}
-	assert.Equal(t, errRateLimited, s.handleCASWriteError(t.Context(), "cas/ab/abcd", errRateLimited))
+	assert.Equal(t, errRateLimited, s.handleCASWriteError(t.Context(), "cas/ab/abcd", writeSourceWriteBlob, errRateLimited))
 	assert.Equal(t, len(rateLimitedWriteRechecks), b.existsCalls)
 }
 
@@ -87,7 +87,7 @@ func TestHandleCASWriteErrorContextCancelled(t *testing.T) {
 	s := &server{bucket: b}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	assert.Equal(t, errRateLimited, s.handleCASWriteError(ctx, "cas/ab/abcd", errRateLimited))
+	assert.Equal(t, errRateLimited, s.handleCASWriteError(ctx, "cas/ab/abcd", writeSourceWriteBlob, errRateLimited))
 	assert.Equal(t, 0, b.existsCalls)
 }
 
@@ -117,7 +117,7 @@ func TestElanClientWriteBlobRateLimited(t *testing.T) {
 
 func TestHandleCASWriteFailedPrecondition(t *testing.T) {
 	s := createServer(t.Context(), "mem://", 4, 0, 1<<20, nil, 0)
-	assert.NoError(t, s.handleCASWriteError(t.Context(), "cas/ab/abcd", errFailedPrecondition))
+	assert.NoError(t, s.handleCASWriteError(t.Context(), "cas/ab/abcd", writeSourceWriteBlob, errFailedPrecondition))
 	s.knownBlobCache.Wait()
 	_, known := s.knownBlobCache.Get("cas/ab/abcd")
 	assert.True(t, known)
