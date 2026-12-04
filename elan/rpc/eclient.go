@@ -52,7 +52,7 @@ func (e *elanClient) WriteBlob(ctx context.Context, b []byte) (*pb.Digest, error
 	if e.s.blobKnownToExist(ctx, CASPrefix, dg, compressed, false) {
 		return dg, nil
 	}
-	if err := e.s.handleCASWriteError(ctx, key, e.s.bucket.WriteAll(ctx, key, b, &blob.WriterOptions{IfNotExist: true})); err != nil {
+	if err := e.s.handleCASWriteError(ctx, key, writeSourceWriteBlob, e.s.bucket.WriteAll(ctx, key, b, &blob.WriterOptions{IfNotExist: true})); err != nil {
 		return dg, fmt.Errorf("error writing blob: %w", err)
 	}
 	return dg, nil
@@ -104,7 +104,7 @@ func (e *elanClient) uploadOne(ctx context.Context, entry *uploadinfo.Entry, com
 		if compressed {
 			entry.Contents = e.s.compressor.EncodeAll(entry.Contents, make([]byte, 0, entry.Digest.Size))
 		}
-		return e.s.handleCASWriteError(ctx, key, e.s.bucket.WriteAll(ctx, key, entry.Contents, &blob.WriterOptions{IfNotExist: true}))
+		return e.s.handleCASWriteError(ctx, key, writeSourceUploadOne, e.s.bucket.WriteAll(ctx, key, entry.Contents, &blob.WriterOptions{IfNotExist: true}))
 	}
 	// OK it's in a file, stream it across.
 	f, err := os.Open(entry.Path)
@@ -126,7 +126,7 @@ func (e *elanClient) uploadOne(ctx context.Context, entry *uploadinfo.Entry, com
 
 	defer func() {
 		if closeErr := wr.Close(); err == nil {
-			err = e.s.handleCASWriteError(ctx, key, closeErr)
+			err = e.s.handleCASWriteError(ctx, key, writeSourceUploadOne, closeErr)
 		}
 	}()
 

@@ -155,18 +155,27 @@ func init() {
 }
 
 // ServeForever serves on the given port until terminated.
-func ServeForever(ctx context.Context, opts grpcutil.Opts, storage string, parallelism int, maxDirCacheSize, maxKnownBlobCacheSize int64, readRedis *redis.Client, largeBlobSize int64) {
-	lis, s := startServer(ctx, opts, storage, parallelism, maxDirCacheSize, maxKnownBlobCacheSize, readRedis, largeBlobSize)
+func ServeForever(ctx context.Context, opts grpcutil.Opts, storage string, parallelism int, maxDirCacheSize, maxKnownBlobCacheSize int64, readRedis *redis.Client, largeBlobSize int64, serverOpts ...ServerOption) {
+	lis, s := startServer(ctx, opts, storage, parallelism, maxDirCacheSize, maxKnownBlobCacheSize, readRedis, largeBlobSize, serverOpts...)
 	grpcutil.ServeForever(lis, s)
 }
 
-func createServer(ctx context.Context, storage string, parallelism int, maxDirCacheSize, maxKnownBlobCacheSize int64, readRedis *redis.Client, largeBlobSize int64) *server {
+// A ServerOption configures optional behaviour of the server.
+type ServerOption func(*server)
+
+// WithFailedConditionalWriteLogRate logs 1 in every n CAS writes that fail because the blob already
+// exists. Zero disables logging.
+func WithFailedConditionalWriteLogRate(n int) ServerOption {
+	return func(s *server) { s.failedConditionalWriteLogRate = n }
+}
+
+func createServer(ctx context.Context, storage string, parallelism int, maxDirCacheSize, maxKnownBlobCacheSize int64, readRedis *redis.Client, largeBlobSize int64, opts ...ServerOption) *server {
 	dec, _ := zstd.NewReader(nil)
 	enc := mustNewEncoder(nil)
 	if largeBlobSize <= 0 {
 		largeBlobSize = DefaultMaxSize
 	}
-	return &server{
+	s := &server{
 		bytestreamRe:   regexp.MustCompile("(?:uploads/[0-9a-f-]+/)?(blobs|compressed-blobs/zstd)/([0-9a-f]+)/([0-9]+)"),
 		storageRoot:    strings.TrimPrefix(storage, "file://"),
 		isFileStorage:  strings.HasPrefix(storage, "file://"),
@@ -179,10 +188,14 @@ func createServer(ctx context.Context, storage string, parallelism int, maxDirCa
 		readRedis:      readRedis,
 		largeBlobSize:  largeBlobSize,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
-func startServer(ctx context.Context, opts grpcutil.Opts, storage string, parallelism int, maxDirCacheSize, maxKnownBlobCacheSize int64, readRedis *redis.Client, largeBlobSize int64) (net.Listener, *grpc.Server) {
-	srv := createServer(ctx, storage, parallelism, maxDirCacheSize, maxKnownBlobCacheSize, readRedis, largeBlobSize)
+func startServer(ctx context.Context, opts grpcutil.Opts, storage string, parallelism int, maxDirCacheSize, maxKnownBlobCacheSize int64, readRedis *redis.Client, largeBlobSize int64, serverOpts ...ServerOption) (net.Listener, *grpc.Server) {
+	srv := createServer(ctx, storage, parallelism, maxDirCacheSize, maxKnownBlobCacheSize, readRedis, largeBlobSize, serverOpts...)
 	lis, s := grpcutil.NewServer(ctx, opts)
 	pb.RegisterCapabilitiesServer(s, srv)
 	pb.RegisterActionCacheServer(s, srv)
@@ -221,6 +234,8 @@ type server struct {
 	decompressor             *zstd.Decoder
 	readRedis                *redis.Client
 	largeBlobSize            int64
+	// failedConditionalWriteLogRate logs 1 in this many failed conditional writes; zero disables logging.
+	failedConditionalWriteLogRate int
 }
 
 func (s *server) GetCapabilities(ctx context.Context, req *pb.GetCapabilitiesRequest) (*pb.ServerCapabilities, error) {
@@ -906,7 +921,7 @@ func (s *server) writeBlob(ctx context.Context, prefix string, digest *pb.Digest
 		if isFailedPrecondition(err) {
 			// Failed precondition on the conditional write implies someone else wrote the blob; discard
 			// the rest of the content.
-			s.markKnownBlob(key)
+			s.recordFailedConditionalWrite(key, writeSourceByteStream)
 			_, err := io.Copy(io.Discard, src)
 			return err
 		}
@@ -918,7 +933,7 @@ func (s *server) writeBlob(ctx context.Context, prefix string, digest *pb.Digest
 	if err := w.Close(); err != nil {
 		cancel()
 		// N.B. this uses the original context since we've just cancelled the writer's one.
-		return s.handleCASWriteError(ctx, key, err)
+		return s.handleCASWriteError(ctx, key, writeSourceByteStream, err)
 	}
 	s.markKnownBlob(key)
 	return nil
@@ -942,7 +957,7 @@ func (s *server) writeAll(ctx context.Context, digest *pb.Digest, data []byte, c
 		return fmt.Errorf("Rejecting write of %s; actual received digest was %s", digest.Hash, actual)
 	}
 	key := s.compressedKey("cas", digest, compressed)
-	return s.handleCASWriteError(ctx, key, s.bucket.WriteAll(ctx, key, data, &blob.WriterOptions{IfNotExist: true}))
+	return s.handleCASWriteError(ctx, key, writeSourceBatchUpdate, s.bucket.WriteAll(ctx, key, data, &blob.WriterOptions{IfNotExist: true}))
 }
 
 // bytestreamBlobName returns the digest corresponding to a bytestream resource name

@@ -194,6 +194,8 @@ type Opts struct {
 	ConnCheck         string
 	ConnCheckPeriod   time.Duration
 	ImmediateShutdown bool
+	// FailedConditionalWriteLogRate logs 1 in this many CAS writes that fail because the blob already exists. Zero disables logging.
+	FailedConditionalWriteLogRate int
 }
 
 // RunForever runs the worker, receiving jobs until terminated.
@@ -355,7 +357,7 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 			return nil, fmt.Errorf("Error checking sandbox tool: %s", err)
 		}
 	}
-	client, err := elan.New(ctx, opts.Storage, opts.SecureStorage, opts.TokenFile, "worker")
+	client, err := elan.New(ctx, opts.Storage, opts.SecureStorage, opts.TokenFile, "worker", elan.WithFailedConditionalWriteLogRate(opts.FailedConditionalWriteLogRate))
 	if err != nil {
 		return nil, err
 	}
