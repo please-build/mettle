@@ -1,3 +1,6 @@
+Version 11.20.1
+    * Mettle: Warn when an action's peak memory or average CPU use goes above --warn_action_memory or --warn_action_cpu (#391)
+
 Version 11.20.0
     * Plumb contexts through everything (#385)
     * Remove existence checks when writing CAS blobs to persistent storage (#387)
