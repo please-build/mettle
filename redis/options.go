@@ -37,6 +37,7 @@ type Opts struct {
 	WriteTimeout     flags.Duration `long:"write_timeout" env:"REDIS_WRITE_TIMEOUT" default:"1m" description:"Timeout on network write (not write commands)"`
 	CAFile           string         `long:"ca_file" env:"REDIS_CA_FILE" description:"File containing the Redis instance CA cert"`
 	TLS              bool           `long:"tls" description:"Use TLS for connecting to Redis"`
+	KeyPrefix        string         `long:"key_prefix" env:"REDIS_KEY_PREFIX" description:"Fixed prefix prepended to all keys written to and read from Redis"`
 	MaxSize          int64          `long:"max_size" env:"LARGE_BLOB_SIZE" default:"202400" description:"Max size of objects indexed on redis. Access to larger objects in the google bucket is rate limited."` // default is 200 Kelly-Bootle standard units
 }
 
@@ -68,6 +69,9 @@ func (r Opts) Clients() (primary, read *redis.Client) {
 		MinIdleConns: r.MinIdleConns,
 		Limiter:      limiter,
 	})
+	if r.KeyPrefix != "" {
+		primary.AddHook(prefixHook{prefix: r.KeyPrefix})
+	}
 	if r.ReadURL != "" {
 		read = redis.NewClient(&redis.Options{
 			Addr:         r.ReadURL,
@@ -80,6 +84,9 @@ func (r Opts) Clients() (primary, read *redis.Client) {
 			MinIdleConns: r.ReadMinIdleConns,
 			Limiter:      limiter,
 		})
+		if r.KeyPrefix != "" {
+			read.AddHook(prefixHook{prefix: r.KeyPrefix})
+		}
 	} else {
 		read = primary
 	}
