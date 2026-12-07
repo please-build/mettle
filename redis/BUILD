@@ -35,6 +35,7 @@ go_test(
     ),
     deps = [
         ":redis",
+        "///third_party/go/github.com_alicebob_miniredis_v2//:v2",
         "///third_party/go/github.com_go-redis_redis_v8//:v8",
         "///third_party/go/github.com_stretchr_testify//assert",
         "///third_party/go/github.com_stretchr_testify//require",

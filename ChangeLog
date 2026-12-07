@@ -1,3 +1,7 @@
+Version 11.22.0
+---------------
+    * Redis: Support prefixing all redis keys to enable cache invalidation (#397)
+
 Version 11.21.0
 ---------------
     * Mettle: Support RabbitMQ queues (#394)
