@@ -41,17 +41,16 @@ func (e *elanClient) WriteBlob(ctx context.Context, b []byte) (*pb.Digest, error
 	if dg.Hash == digest.Empty.Hash {
 		return dg, nil
 	}
-	compressed := false
-	if len(b) >= compressionThreshold {
-		compressed = true
-		b = e.s.compressor.EncodeAll(b, make([]byte, 0, len(b)))
-	}
-	key := e.s.compressedKey("cas", dg, compressed)
+	shouldCompress := len(b) >= compressionThreshold
 	ctx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
-	if e.s.blobKnownToExist(ctx, CASPrefix, dg, compressed, false) {
+	if e.s.blobKnownToExist(ctx, CASPrefix, dg, shouldCompress) {
 		return dg, nil
 	}
+	if shouldCompress {
+		b = e.s.compressor.EncodeAll(b, make([]byte, 0, len(b)))
+	}
+	key := e.s.compressedKey("cas", dg, shouldCompress)
 	if err := e.s.handleCASWriteError(ctx, key, writeSourceWriteBlob, e.s.bucket.WriteAll(ctx, key, b, &blob.WriterOptions{IfNotExist: true})); err != nil {
 		return dg, fmt.Errorf("error writing blob: %w", err)
 	}
@@ -91,6 +90,8 @@ func (e *elanClient) UploadIfMissing(ctx context.Context, entries []*uploadinfo.
 }
 
 func (e *elanClient) uploadOne(ctx context.Context, entry *uploadinfo.Entry, compressor pb.Compressor_Value) (err error) {
+	// TODO(slittley): make this write to redis once the GCS write succeeds?
+
 	if entry.Digest.Hash == digest.Empty.Hash {
 		return nil
 	}
