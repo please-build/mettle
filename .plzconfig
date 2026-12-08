@@ -42,7 +42,7 @@ ProtocTool = //third_party/proto:protoc
 target = //plugins:go-proto
 grpcplugin = ///third_party/go/google.golang.org_grpc_cmd_protoc-gen-go-grpc//:protoc-gen-go-grpc
 protoplugin = ///third_party/go/google.golang.org_protobuf//cmd/protoc-gen-go
-protodep = //third_party/go:golang-protobuf
+protodep = //third_party/go:protobuf
 grpcdep = //third_party/go:grpc
 
 [alias "runlocal"]
