@@ -3261,11 +3261,6 @@ go_repo(
 )
 
 go_repo(
-    module = "github.com/peterebden/go-copyfile",
-    version = "v0.0.0-20200424115000-bc0baf74909c",
-)
-
-go_repo(
     module = "github.com/Azure/azure-sdk-for-go/sdk/messaging/azservicebus",
     version = "v1.2.0",
 )
