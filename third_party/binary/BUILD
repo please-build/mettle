@@ -1,4 +1,4 @@
-PUKU_VERSION = "1.17.1"
+PUKU_VERSION = "1.18.0"
 
 remote_file(
     name = "puku",
