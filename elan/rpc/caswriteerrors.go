@@ -79,7 +79,7 @@ func (s *server) handleCASWriteError(ctx context.Context, key, source string, er
 		case <-time.After(delay):
 		}
 		// Deliberately bypass the known blob cache & Redis; we only trust the bucket itself here.
-		if s.blobExistsUncached(ctx, key) {
+		if s.blobExistsInBucket(ctx, key) {
 			log.Debug("Write of %s was rate limited, but it exists now", key)
 			rateLimitedWrites.WithLabelValues("true").Inc()
 			s.markKnownBlob(key)

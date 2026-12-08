@@ -322,18 +322,30 @@ func (s *server) UpdateActionResult(ctx context.Context, req *pb.UpdateActionRes
 	return req.ActionResult, s.bucket.WriteAll(ctx, s.key("ac", req.ActionDigest), b, nil)
 }
 
+// FindMissingBlobs performs the following checks in order to filter blobs from the input list to
+// reach a list of blobs that need to be uploaded:
+//  1. Is it the empty blob?
+//  2. Is it in the in-memory known blobs cache (compressed or uncompressed)?
+//  3. Is it in the redis cache?
+//  4. Is it in GCS uncompressed?
+//  5. Is it in GCS compressed?
 func (s *server) FindMissingBlobs(ctx context.Context, req *pb.FindMissingBlobsRequest) (*pb.FindMissingBlobsResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+
 	var pending []*pb.Digest
 	for _, d := range req.BlobDigests {
 		if len(d.Hash) != 64 {
 			return nil, status.Errorf(codes.InvalidArgument, "Invalid hash '%s'", d.Hash)
 		}
-		if !s.isEmpty(d) && !s.knownBlob(s.compressedKey("cas", d, false)) { // Ignore the empty blob.
-			pending = append(pending, d)
+		if s.isEmpty(d) || // Empty blob always exists
+			s.knownBlob(s.compressedKey("cas", d, false)) || // In the in-memory cache uncompressed
+			s.knownBlob(s.compressedKey("cas", d, true)) { // In the in-memory cache compressed
+			continue
 		}
+		pending = append(pending, d)
 	}
+
 	pending = s.notInRedis(ctx, pending)
 
 	resp := &pb.FindMissingBlobsResponse{}
@@ -341,14 +353,16 @@ func (s *server) FindMissingBlobs(ctx context.Context, req *pb.FindMissingBlobsR
 	var mutex sync.Mutex
 	for _, d := range pending {
 		wg.Go(func() {
-			key := s.compressedKey("cas", d, false)
-			if s.blobExistsUncached(ctx, key) {
-				s.markKnownBlob(key)
-			} else if !s.blobExists(ctx, "cas", d, true, false) {
-				mutex.Lock()
-				resp.MissingBlobDigests = append(resp.MissingBlobDigests, d)
-				mutex.Unlock()
+			for _, compressed := range []bool{false, true} {
+				key := s.compressedKey("cas", d, compressed)
+				if s.blobExistsInBucket(ctx, key) {
+					s.markKnownBlob(key)
+					return
+				}
 			}
+			mutex.Lock()
+			resp.MissingBlobDigests = append(resp.MissingBlobDigests, d)
+			mutex.Unlock()
 		})
 	}
 	wg.Wait()
@@ -423,14 +437,14 @@ func (s *server) notInRedis(ctx context.Context, digests []*pb.Digest) []*pb.Dig
 }
 
 // blobExists returns true if this blob exists in the underlying storage.
-func (s *server) blobExists(ctx context.Context, prefix string, digest *pb.Digest, compressed, redisRequest bool) bool {
-	if s.blobKnownToExist(ctx, prefix, digest, compressed, redisRequest) {
+func (s *server) blobExists(ctx context.Context, prefix string, digest *pb.Digest, compressed bool) bool {
+	if s.blobKnownToExist(ctx, prefix, digest, compressed) {
 		return true
 	}
 	// N.B. if the blob is not known in the cache we still have to check, since something
 	//      else could have written it when we weren't looking.
 	key := s.compressedKey(prefix, digest, compressed)
-	if !s.blobExistsUncached(ctx, key) {
+	if !s.blobExistsInBucket(ctx, key) {
 		return false
 	}
 	s.markKnownBlob(key)
@@ -439,7 +453,7 @@ func (s *server) blobExists(ctx context.Context, prefix string, digest *pb.Diges
 
 // blobKnownToExist returns true if the known blob cache or Redis say this blob exists.
 // It never consults the underlying GCS storage.
-func (s *server) blobKnownToExist(ctx context.Context, prefix string, digest *pb.Digest, compressed, redisRequest bool) (exists bool) {
+func (s *server) blobKnownToExist(ctx context.Context, prefix string, digest *pb.Digest, compressed bool) (exists bool) {
 	key := s.compressedKey(prefix, digest, compressed)
 	if s.knownBlobCache != nil {
 		if _, present := s.knownBlobCache.Get(key); present {
@@ -454,7 +468,7 @@ func (s *server) blobKnownToExist(ctx context.Context, prefix string, digest *pb
 		}
 	}()
 
-	if redisRequest && s.readRedis != nil && prefix == CASPrefix && digest.SizeBytes < s.largeBlobSize {
+	if s.readRedis != nil && prefix == CASPrefix && digest.SizeBytes < s.largeBlobSize {
 		exists, err := s.readRedis.Exists(ctx, digest.Hash).Result()
 		if err != nil && err != redis.Nil {
 			log.Warningf("Failed to check blob in Redis: %v", err)
@@ -465,8 +479,8 @@ func (s *server) blobKnownToExist(ctx context.Context, prefix string, digest *pb
 	return false
 }
 
-func (s *server) blobExistsUncached(ctx context.Context, key string) bool {
-	// No limitter needed for light weight existence checks.
+func (s *server) blobExistsInBucket(ctx context.Context, key string) bool {
+	// No limiter needed for light weight existence checks.
 	exists, _ := s.bucket.Exists(ctx, key)
 	return exists
 }
@@ -506,7 +520,7 @@ func (s *server) BatchUpdateBlobs(ctx context.Context, req *pb.BatchUpdateBlobsR
 				rr.Status.Code = int32(codes.InvalidArgument)
 				rr.Status.Message = fmt.Sprintf("Blob sizes do not match (%d / %d)", len(r.Data), r.Digest.SizeBytes)
 				blobSizeMismatches.Inc()
-			} else if s.blobExists(ctx, "cas", r.Digest, compressed, true) {
+			} else if s.blobExists(ctx, "cas", r.Digest, compressed) {
 				logr.WithFields(logrus.Fields{
 					"hash": r.Digest.Hash,
 				}).Debug("Blob already exists remotely")
@@ -880,7 +894,7 @@ func (s *server) compressedKey(prefix string, digest *pb.Digest, compressed bool
 
 func (s *server) writeBlob(ctx context.Context, prefix string, digest *pb.Digest, r io.Reader, compressed bool) error {
 	key := s.compressedKey(prefix, digest, compressed)
-	if s.isEmpty(digest) || s.blobKnownToExist(ctx, prefix, digest, compressed, true) {
+	if s.isEmpty(digest) || s.blobKnownToExist(ctx, prefix, digest, compressed) {
 		// Read and discard entire content; there is no need to update.
 		// There seems to be no way for the server to signal the caller to abort in this way, so
 		// this seems like the most compatible way.
