@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -66,6 +67,16 @@ var fetches = prometheus.NewCounterVec(prometheus.CounterOpts{
 	Help:      "Blobs fetched, by which patch the request took to resolve the download.",
 }, []string{"source"})
 
+var failedRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
+	Namespace: "zeal",
+	Name:      "fetch_failed_requests_total",
+	Help:      "Failed HTTP requests for fetches that were retried, by whether the fetch eventually succeeded.",
+}, []string{"succeeded"})
+
+// failedRequestCountKey is the context key for a *int holding the number
+// of failed HTTP requests made to populate the failedRequests metric.
+type failedRequestCountKey struct{}
+
 var limiterWaitDurations = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 	Namespace: "zeal",
 	Name:      "limiter_wait_duration_seconds",
@@ -82,6 +93,7 @@ var limiterWaiting = prometheus.NewGauge(prometheus.GaugeOpts{
 func init() {
 	prometheus.MustRegister(blobSizes)
 	prometheus.MustRegister(fetches)
+	prometheus.MustRegister(failedRequests)
 	prometheus.MustRegister(limiterWaitDurations)
 	prometheus.MustRegister(limiterWaiting)
 	prometheus.MustRegister(bytesReceived)
@@ -318,7 +330,14 @@ func (s *server) fetchURL(ctx context.Context, url string, qualifiers []*pb.Qual
 			break
 		}
 	}
-	resp, err := s.client.Do(req.WithContext(ctx))
+	var failedCount int
+	resp, err := s.client.Do(req.WithContext(context.WithValue(ctx, failedRequestCountKey{}, &failedCount)))
+	succeeded := err == nil && resp.StatusCode == 200
+	if !succeeded {
+		// failedCount is only counting the number of retries, so we need to account for the final request here
+		failedCount++
+	}
+	failedRequests.WithLabelValues(strconv.FormatBool(succeeded)).Add(float64(failedCount))
 	if err != nil {
 		return nil, fmt.Errorf("Error making request: %s", err)
 	}
@@ -353,6 +372,9 @@ func (s *server) logHTTPRequests(logger retryablehttp.Logger, req *http.Request,
 	if n == 0 {
 		log.Notice("Making HTTP request to %s", req.URL)
 	} else {
+		if failedCount, ok := req.Context().Value(failedRequestCountKey{}).(*int); ok {
+			*failedCount = n
+		}
 		log.Warning("Retrying HTTP request to %s (%d of %d)", req.URL, n+1, s.client.RetryMax)
 	}
 }
