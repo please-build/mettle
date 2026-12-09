@@ -5,7 +5,7 @@ package(default_visibility = ["PUBLIC"])
 go_toolchain(
     name = "toolchain",
     install_std = False,
-    version = "1.27.3",
+    version = "1.27.5",
 )
 
 go_stdlib(
