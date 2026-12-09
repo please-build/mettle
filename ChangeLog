@@ -1,3 +1,11 @@
+Version 11.23.0
+---------------
+    * Upgrade lots of dependencies (#401,#399)
+		* Add some additional metrics to Zeal (#400)
+    * Always copy files to/from cache and don't link (#388)
+    * Fix NotFound errors logged at ERROR when wrapped in multierror (#341)
+    * Optimise WriteBlob used by worker (#398)
+
 Version 11.22.0
 ---------------
     * Redis: Support prefixing all redis keys to enable cache invalidation (#397)
