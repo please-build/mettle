@@ -54,7 +54,36 @@ var casMissing = prometheus.NewCounter(prometheus.CounterOpts{
 	Name:      "cas_missing",
 })
 
+var blobSizes = prometheus.NewHistogram(prometheus.HistogramOpts{
+	Namespace: "zeal",
+	Name:      "download_size_bytes",
+	Buckets:   prometheus.ExponentialBuckets(1024, 4, 10),
+})
+
+var fetches = prometheus.NewCounterVec(prometheus.CounterOpts{
+	Namespace: "zeal",
+	Name:      "fetches_total",
+	Help:      "Blobs fetched, by which patch the request took to resolve the download.",
+}, []string{"source"})
+
+var limiterWaitDurations = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+	Namespace: "zeal",
+	Name:      "limiter_wait_duration_seconds",
+	Help:      "Time spent waiting for a download slot, by whether the download proceeded or the context expired.",
+	Buckets:   prometheus.DefBuckets,
+}, []string{"outcome"})
+
+var limiterWaiting = prometheus.NewGauge(prometheus.GaugeOpts{
+	Namespace: "zeal",
+	Name:      "limiter_waiting",
+	Help:      "Number of requests currently waiting for a download slot.",
+})
+
 func init() {
+	prometheus.MustRegister(blobSizes)
+	prometheus.MustRegister(fetches)
+	prometheus.MustRegister(limiterWaitDurations)
+	prometheus.MustRegister(limiterWaiting)
 	prometheus.MustRegister(bytesReceived)
 	prometheus.MustRegister(downloadDurations)
 	prometheus.MustRegister(casMissing)
@@ -121,6 +150,7 @@ func (s *server) FetchBlob(ctx context.Context, req *pb.FetchBlobRequest) (*pb.F
 						"uris": req.Uris,
 						"size": dg.Size,
 					}).Info("Retrieved URIs from action cache and exists in CAS")
+					fetches.WithLabelValues("ac_cas_checked").Inc()
 					return &pb.FetchBlobResponse{
 						Status:     &rpcstatus.Status{},
 						BlobDigest: ar.OutputFiles[0].Digest,
@@ -144,6 +174,7 @@ func (s *server) FetchBlob(ctx context.Context, req *pb.FetchBlobRequest) (*pb.F
 					"size":    dg.Size,
 					"outputs": len(ar.OutputFiles),
 				}).Info("Retrieved URIs from action cache. Did not check CAS")
+				fetches.WithLabelValues("ac_cas_skipped").Inc()
 				return &pb.FetchBlobResponse{
 					Status:     &rpcstatus.Status{},
 					BlobDigest: ar.OutputFiles[0].Digest,
@@ -213,7 +244,9 @@ func (s *server) singleflightFetchURL(ctx context.Context, url string, qualifier
 	key := downloadKey(url, qualifiers)
 	v, _ := s.downloads.LoadOrStore(key, &download{})
 	d := v.(*download)
+	downloaded := false
 	d.once.Do(func() {
+		downloaded = true
 		d.digest, d.err = s.fetchURL(ctx, url, qualifiers)
 	})
 	// Don't keep failed downloads around in the singleflight map, but we can remember successful ones.
@@ -229,6 +262,11 @@ func (s *server) singleflightFetchURL(ctx context.Context, url string, qualifier
 		log.Warning("CAS does not still contain blob for %s, re-triggering download.", url)
 		s.downloads.CompareAndDelete(key, d)
 		return s.singleflightFetchURL(ctx, url, qualifiers)
+	}
+	if downloaded {
+		fetches.WithLabelValues("upstream").Inc()
+	} else {
+		fetches.WithLabelValues("cas").Inc()
 	}
 	return d.digest, d.err
 }
@@ -248,7 +286,17 @@ func downloadKey(url string, qualifiers []*pb.Qualifier) string {
 }
 
 func (s *server) fetchURL(ctx context.Context, url string, qualifiers []*pb.Qualifier) (*rpb.Digest, error) {
-	s.limiter <- struct{}{}
+	waitStart := time.Now()
+	limiterWaiting.Inc()
+	select {
+	case s.limiter <- struct{}{}:
+		limiterWaiting.Dec()
+		limiterWaitDurations.WithLabelValues("proceeded").Observe(time.Since(waitStart).Seconds())
+	case <-ctx.Done():
+		limiterWaiting.Dec()
+		limiterWaitDurations.WithLabelValues("expired").Observe(time.Since(waitStart).Seconds())
+		return nil, fmt.Errorf("context expired waiting for download limiter: %w", ctx.Err())
+	}
 	defer func() { <-s.limiter }()
 
 	// N.B. We must construct a new SRI checker each time here since it is stateful per request.
@@ -281,6 +329,7 @@ func (s *server) fetchURL(ctx context.Context, url string, qualifiers []*pb.Qual
 	var buf bytes.Buffer
 	n, err := io.Copy(io.MultiWriter(&buf, sri), resp.Body)
 	bytesReceived.Add(float64(n))
+	blobSizes.Observe(float64(n))
 	downloadDurations.Observe(time.Since(start).Seconds())
 	if err != nil {
 		return nil, fmt.Errorf("Error reading response: %s", err)
