@@ -1,6 +1,9 @@
 go_library(
     name = "common",
-    srcs = ["common.go"],
+    srcs = glob(
+        ["*.go"],
+        exclude = ["*_test.go"],
+    ),
     visibility = ["//mettle/..."],
     deps = [
         "///third_party/go/github.com_bazelbuild_remote-apis//build/bazel/remote/execution/v2",
@@ -21,10 +24,12 @@ go_library(
 
 go_test(
     name = "common_test",
-    srcs = ["common_test.go"],
+    srcs = glob(["*_test.go"]),
     deps = [
         ":common",
         "///third_party/go/github.com_rabbitmq_amqp091-go//:amqp091-go",
         "///third_party/go/github.com_stretchr_testify//assert",
+        "///third_party/go/github.com_stretchr_testify//require",
+        "///third_party/go/gocloud.dev//pubsub",
     ],
 )

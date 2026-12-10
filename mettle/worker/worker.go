@@ -371,8 +371,12 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 		return nil, fmt.Errorf("Failed to make path absolute: %s", err)
 	}
 
+	requests, err := common.OpenSubscription(ctx, opts.RequestQueue, 1)
+	if err != nil {
+		return nil, err
+	}
 	w := &worker{
-		requests:        common.MustOpenSubscription(ctx, opts.RequestQueue, 1),
+		requests:        requests,
 		responses:       common.MustOpenTopic(ctx, opts.ResponseQueue),
 		ackExtension:    opts.AckExtension,
 		client:          client,
@@ -450,7 +454,7 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 }
 
 type worker struct {
-	requests        *pubsub.Subscription
+	requests        common.Subscription
 	responses       *pubsub.Topic
 	currentMsg      *pubsub.Message
 	ackExtension    time.Duration
