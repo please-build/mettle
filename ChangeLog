@@ -1,5 +1,9 @@
 Version 11.23.0
 ---------------
+    * Fix RabbitMQ consumers not releasing messages if they go unhealthy
+
+Version 11.23.1
+---------------
     * Upgrade lots of dependencies (#401,#399)
 		* Add some additional metrics to Zeal (#400)
     * Always copy files to/from cache and don't link (#388)
