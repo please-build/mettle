@@ -11,6 +11,7 @@ import (
 	"github.com/dustin/go-humanize"
 	"github.com/shirou/gopsutil/mem"
 
+	"github.com/please-build/mettle/mettle/common"
 	lpb "github.com/please-build/mettle/proto/lucidity"
 )
 
@@ -76,12 +77,19 @@ func (w *worker) sendReport(ctx context.Context, report *lpb.Worker) {
 	}
 }
 
+// releaseRequests releases the request subscription, if it supports that, while we can't accept tasks.
+func (w *worker) releaseRequests() {
+	if r, ok := w.requests.(common.Releasable); ok {
+		r.Release()
+	}
+}
+
 // waitForFreeResources checks the currently available disk space and reports unhealthy until it is under a threshold.
 func (w *worker) waitForFreeResources() {
 	if w.checkFreeResources() {
 		return
 	}
-	w.requests.Release()
+	w.releaseRequests()
 	for range time.NewTicker(1 * time.Minute).C {
 		if w.checkFreeResources() {
 			return
@@ -141,7 +149,7 @@ func (w *worker) checkFreeMemory() bool {
 func (w *worker) waitIfDisabled() {
 	if w.disabled {
 		log.Warning("Waiting until we are re-enabled to accept another build...")
-		w.requests.Release()
+		w.releaseRequests()
 		for range time.NewTicker(10 * time.Second).C {
 			if !w.disabled {
 				log.Notice("Server has re-enabled us, continuing")
@@ -156,7 +164,7 @@ func (w *worker) waitForLiveConnection(ctx context.Context) {
 	if w.checkLiveConnection(ctx) {
 		return
 	}
-	w.requests.Release()
+	w.releaseRequests()
 	t := time.NewTicker(1 * time.Minute)
 	defer t.Stop()
 	for {

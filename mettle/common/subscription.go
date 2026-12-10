@@ -13,32 +13,44 @@ import (
 	"gocloud.dev/pubsub/rabbitpubsub"
 )
 
-// A ReleasableSubscription is a subscription that can hand back messages it has been delivered but
-// not yet received, for when its owner can't process them for a while.
-//
-// This only matters for RabbitMQ, which pushes messages to consumers ahead of them being received
-// and only redelivers them elsewhere once acked, nacked or the consumer's connection closes.
-// For RabbitMQ each subscription therefore has its own connection, which Release closes and
-// Receive reopens. For other drivers Release is a no-op.
-type ReleasableSubscription struct {
-	url       string
-	batchSize uint
-	sub       *pubsub.Subscription
-	conn      *amqp.Connection // Only set for RabbitMQ
+// A Subscription is the subset of *pubsub.Subscription that we use.
+type Subscription interface {
+	Receive(ctx context.Context) (*pubsub.Message, error)
+	Shutdown(ctx context.Context) error
+	As(i any) bool
 }
 
-// OpenReleasableSubscription opens a new ReleasableSubscription.
-func OpenReleasableSubscription(ctx context.Context, url string, batchSize uint) (*ReleasableSubscription, error) {
-	s := &ReleasableSubscription{url: url, batchSize: batchSize}
+// A Releasable subscription can hand back messages it has been delivered but not yet received,
+// for when its owner can't process them for a while.
+type Releasable interface {
+	// Release returns any messages delivered to this subscription that haven't been received to the queue.
+	// Any received messages must be acked or nacked first.
+	Release()
+}
+
+// OpenSubscription opens a subscription. RabbitMQ subscriptions also implement Releasable.
+func OpenSubscription(ctx context.Context, url string, batchSize uint) (Subscription, error) {
 	if !isRabbit(url) {
-		s.sub = MustOpenSubscription(ctx, url, batchSize)
-		return s, nil
+		return MustOpenSubscription(ctx, url, batchSize), nil
 	}
+	s := &rabbitSubscription{url: url, batchSize: batchSize}
 	return s, s.open(ctx)
 }
 
+// A rabbitSubscription is a RabbitMQ subscription with its own connection, so it can be released.
+//
+// RabbitMQ pushes messages to consumers ahead of them being received and only redelivers them
+// elsewhere once acked, nacked or the consumer's connection closes. Release therefore closes the
+// connection and Receive reopens it.
+type rabbitSubscription struct {
+	url       string
+	batchSize uint
+	sub       *pubsub.Subscription
+	conn      *amqp.Connection
+}
+
 // Receive receives a single message, reopening the subscription if it has been released.
-func (s *ReleasableSubscription) Receive(ctx context.Context) (*pubsub.Message, error) {
+func (s *rabbitSubscription) Receive(ctx context.Context) (*pubsub.Message, error) {
 	if s.sub == nil {
 		if err := s.open(ctx); err != nil {
 			return nil, err
@@ -47,10 +59,9 @@ func (s *ReleasableSubscription) Receive(ctx context.Context) (*pubsub.Message, 
 	return s.sub.Receive(ctx)
 }
 
-// Release returns any messages delivered to this subscription that haven't been received to the queue.
-// Any received messages must be acked or nacked first.
-func (s *ReleasableSubscription) Release() {
-	if s.conn == nil {
+// Release implements Releasable.
+func (s *rabbitSubscription) Release() {
+	if s.sub == nil {
 		return
 	}
 	log.Notice("Releasing request subscription until we can accept tasks again")
@@ -60,22 +71,19 @@ func (s *ReleasableSubscription) Release() {
 }
 
 // Shutdown shuts down the subscription.
-func (s *ReleasableSubscription) Shutdown(ctx context.Context) error {
+func (s *rabbitSubscription) Shutdown(ctx context.Context) error {
 	if s.sub == nil {
 		return nil
-	}
-	if s.conn == nil {
-		return s.sub.Shutdown(ctx)
 	}
 	return s.close(ctx)
 }
 
 // As converts the underlying subscription to driver-specific types. It returns false if the subscription is released.
-func (s *ReleasableSubscription) As(i any) bool {
+func (s *rabbitSubscription) As(i any) bool {
 	return s.sub != nil && s.sub.As(i)
 }
 
-func (s *ReleasableSubscription) open(ctx context.Context) error {
+func (s *rabbitSubscription) open(ctx context.Context) error {
 	u, err := url.Parse(limitBatchSize(s.url, strconv.Itoa(int(s.batchSize))))
 	if err != nil {
 		return err
@@ -102,7 +110,7 @@ func (s *ReleasableSubscription) open(ctx context.Context) error {
 
 // close shuts down the subscription and closes its connection, which makes the broker requeue
 // any messages it has delivered to us that are unacked.
-func (s *ReleasableSubscription) close(ctx context.Context) error {
+func (s *rabbitSubscription) close(ctx context.Context) error {
 	// Shutting down the subscription flushes any pending acks; it must happen before the connection
 	// closes or the broker will requeue those messages too.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

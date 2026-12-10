@@ -19,12 +19,13 @@ func TestIsRabbit(t *testing.T) {
 	assert.False(t, isRabbit("mem://requests"))
 }
 
-func TestReleasableSubscriptionNonRabbit(t *testing.T) {
+func TestOpenSubscriptionNonRabbit(t *testing.T) {
 	ctx := context.Background()
 	topic := MustOpenTopic(ctx, "mem://releasable")
-	s, err := OpenReleasableSubscription(ctx, "mem://releasable", 1)
+	s, err := OpenSubscription(ctx, "mem://releasable", 1)
 	require.NoError(t, err)
-	s.Release() // No-op for anything other than RabbitMQ; the subscription must stay usable.
+	_, ok := s.(Releasable)
+	assert.False(t, ok)
 	require.NoError(t, topic.Send(ctx, &pubsub.Message{Body: []byte("hello")}))
 	msg, err := s.Receive(ctx)
 	require.NoError(t, err)
@@ -33,14 +34,14 @@ func TestReleasableSubscriptionNonRabbit(t *testing.T) {
 	assert.NoError(t, s.Shutdown(ctx))
 }
 
-func TestReleasableSubscriptionRabbitNoServer(t *testing.T) {
+func TestOpenSubscriptionRabbitNoServer(t *testing.T) {
 	t.Setenv("RABBIT_SERVER_URL", "")
-	_, err := OpenReleasableSubscription(context.Background(), "rabbit://mettle-requests", 1)
+	_, err := OpenSubscription(context.Background(), "rabbit://mettle-requests", 1)
 	assert.Error(t, err)
 }
 
-// TestReleasableSubscriptionRabbit runs against a real RabbitMQ server, given by RABBIT_SERVER_URL.
-func TestReleasableSubscriptionRabbit(t *testing.T) {
+// TestRabbitSubscription runs against a real RabbitMQ server, given by RABBIT_SERVER_URL.
+func TestRabbitSubscription(t *testing.T) {
 	serverURL := os.Getenv("RABBIT_SERVER_URL")
 	if serverURL == "" {
 		t.Skip("RABBIT_SERVER_URL not set")
@@ -67,8 +68,10 @@ func TestReleasableSubscriptionRabbit(t *testing.T) {
 		}, 10*time.Second, 50*time.Millisecond, "waiting for %d ready messages and %d consumers", ready, consumers)
 	}
 
-	s, err := OpenReleasableSubscription(ctx, "rabbit://"+queue, 1)
+	s, err := OpenSubscription(ctx, "rabbit://"+queue, 1)
 	require.NoError(t, err)
+	r, ok := s.(Releasable)
+	require.True(t, ok)
 	publish("first")
 	msg, err := s.Receive(ctx)
 	require.NoError(t, err)
@@ -78,7 +81,7 @@ func TestReleasableSubscriptionRabbit(t *testing.T) {
 	// The broker pushes this to us straight away, where it sits unacked until we release it.
 	publish("second")
 	waitFor(0, 1)
-	s.Release()
+	r.Release()
 	waitFor(1, 0)
 
 	// Receiving again reopens the subscription and gets the released message, not the acked one.
