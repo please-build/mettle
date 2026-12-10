@@ -81,6 +81,7 @@ func (w *worker) waitForFreeResources() {
 	if w.checkFreeResources() {
 		return
 	}
+	w.requests.Release()
 	for range time.NewTicker(1 * time.Minute).C {
 		if w.checkFreeResources() {
 			return
@@ -140,6 +141,7 @@ func (w *worker) checkFreeMemory() bool {
 func (w *worker) waitIfDisabled() {
 	if w.disabled {
 		log.Warning("Waiting until we are re-enabled to accept another build...")
+		w.requests.Release()
 		for range time.NewTicker(10 * time.Second).C {
 			if !w.disabled {
 				log.Notice("Server has re-enabled us, continuing")
@@ -154,6 +156,7 @@ func (w *worker) waitForLiveConnection(ctx context.Context) {
 	if w.checkLiveConnection(ctx) {
 		return
 	}
+	w.requests.Release()
 	t := time.NewTicker(1 * time.Minute)
 	defer t.Stop()
 	for {
