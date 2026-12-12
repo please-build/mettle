@@ -352,7 +352,7 @@ go_repo(
 
 go_repo(
     module = "github.com/klauspost/compress",
-    version = "v1.20.1",
+    version = "v1.20.2",
 )
 
 go_repo(
