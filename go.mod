@@ -20,7 +20,7 @@ require (
 	github.com/hashicorp/go-multierror v1.1.1
 	github.com/hashicorp/go-retryablehttp v0.7.8
 	github.com/hashicorp/golang-lru/v2 v2.0.7
-	github.com/klauspost/compress v1.20.1
+	github.com/klauspost/compress v1.20.2
 	github.com/mostynb/go-grpc-compression v1.2.3
 	github.com/peterebden/go-cli-init/v4 v4.0.2
 	github.com/peterebden/go-sri v1.1.1
