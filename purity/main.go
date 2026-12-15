@@ -23,6 +23,7 @@ var opts = struct {
 		URL          string `short:"u" long:"url" required:"true" description:"URL for the storage server"`
 		InstanceName string `short:"i" long:"instance_name" default:"purity-gc" description:"Name of this execution instance"`
 		TokenFile    string `long:"token_file" description:"File containing token to authenticate gRPC requests with"`
+		AuthConfig   string `long:"auth_config_file" env:"AUTH_CONFIG_FILE" description:"Config file for authentication. Overrides --token_file and --auth_all if set."`
 		TLS          bool   `long:"tls" description:"Use TLS for communicating with the storage server"`
 	} `group:"Options controlling GC settings"`
 	One struct {
@@ -85,15 +86,15 @@ func run(ctx context.Context, cmd string) error {
 		defer pprof.StopCPUProfile()
 	}
 	if cmd == "one" {
-		return gc.Run(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.TLS, time.Duration(opts.One.MinAge), opts.One.ReplicationFactor, opts.One.DryRun)
+		return gc.Run(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.AuthConfig, opts.GC.TLS, time.Duration(opts.One.MinAge), opts.One.ReplicationFactor, opts.One.DryRun)
 	} else if cmd == "periodic" {
-		gc.RunForever(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.TLS, time.Duration(opts.Periodic.MinAge), time.Duration(opts.Periodic.Frequency), opts.One.ReplicationFactor)
+		gc.RunForever(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.AuthConfig, opts.GC.TLS, time.Duration(opts.Periodic.MinAge), time.Duration(opts.Periodic.Frequency), opts.One.ReplicationFactor)
 	} else if cmd == "delete" {
-		return gc.Delete(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.TLS, cli.AllToProto(opts.Delete.Args.Actions))
+		return gc.Delete(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.AuthConfig, opts.GC.TLS, cli.AllToProto(opts.Delete.Args.Actions))
 	} else if cmd == "clean" {
-		return gc.Clean(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.TLS, opts.Clean.DryRun)
+		return gc.Clean(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.AuthConfig, opts.GC.TLS, opts.Clean.DryRun)
 	} else if cmd == "replicate" {
-		return gc.Replicate(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.TLS, opts.Replicate.ReplicationFactor, opts.Replicate.DryRun)
+		return gc.Replicate(ctx, opts.GC.URL, opts.GC.InstanceName, opts.GC.TokenFile, opts.GC.AuthConfig, opts.GC.TLS, opts.Replicate.ReplicationFactor, opts.Replicate.DryRun)
 	}
 	return nil
 }

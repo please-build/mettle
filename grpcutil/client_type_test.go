@@ -106,7 +106,7 @@ func TestServerMetricsClientType(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lis, s := NewServer(t.Context(), Opts{Host: "127.0.0.1"})
-			conn, err := Dial(serve(t, lis, s), false, "", "", tc.clientType)
+			conn, err := Dial(serve(t, lis, s), false, "", "", "", tc.clientType)
 			require.NoError(t, err)
 			t.Cleanup(func() { conn.Close() })
 
@@ -121,7 +121,7 @@ func TestServerMetricsClientType(t *testing.T) {
 // TestDialOptionsClientType checks that the DialOptions attach the client type header to outgoing requests.
 func TestDialOptionsClientType(t *testing.T) {
 	backend := &recordingHealth{}
-	conn, err := grpc.NewClient(serveBackend(t, backend), append(DialOptions("", "client-type"), grpc.WithTransportCredentials(insecure.NewCredentials()))...)
+	conn, err := grpc.NewClient(serveBackend(t, backend), append(DialOptions(t.Context(), "", "", "client-type"), grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 
@@ -169,13 +169,13 @@ func TestProxyClientType(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			backend := &recordingHealth{}
-			backendConn, err := Dial(serveBackend(t, backend), false, "", "", tc.backendType)
+			backendConn, err := Dial(serveBackend(t, backend), false, "", "", "", tc.backendType)
 			require.NoError(t, err)
 			t.Cleanup(func() { backendConn.Close() })
 
 			lis, s := NewServer(t.Context(), Opts{Host: "127.0.0.1", NoHealth: true, ProxyName: "flair"})
 			hpb.RegisterHealthServer(s, forwardingHealth{backend: hpb.NewHealthClient(backendConn)})
-			conn, err := Dial(serve(t, lis, s), false, "", "", tc.incoming)
+			conn, err := Dial(serve(t, lis, s), false, "", "", "", tc.incoming)
 			require.NoError(t, err)
 			t.Cleanup(func() { conn.Close() })
 

@@ -42,7 +42,7 @@ func DialOptions(ctx context.Context, tokenFile, authFile, clientType string) []
 			if err != nil {
 				log.Fatalf("Failed to initialise Google ID token source: %s", err)
 			}
-			return append(opts, grpc.WithPerRPCCredentials(oauth.TokenSource(idTokenSource)))
+			return append(opts, grpc.WithPerRPCCredentials(oauth.TokenSource{TokenSource: idTokenSource}))
 		}
 	}
 	if tokenFile == "" {

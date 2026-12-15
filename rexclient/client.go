@@ -44,8 +44,8 @@ func New(ctx context.Context, instanceName, url string, tls bool, tokenFile, aut
 }
 
 // MustNew is like New but dies on errors.
-func MustNew(ctx context.Context, instanceName, url string, tls bool, tokenFile, clientType string) *client.Client {
-	client, err := New(ctx, instanceName, url, tls, tokenFile, clientType)
+func MustNew(ctx context.Context, instanceName, url string, tls bool, tokenFile, authFile, clientType string) *client.Client {
+	client, err := New(ctx, instanceName, url, tls, tokenFile, authFile, clientType)
 	if err != nil {
 		log.Fatalf("Failed to contact remote server: %s", err)
 	}
