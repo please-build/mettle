@@ -169,6 +169,7 @@ type Opts struct {
 	Storage           string
 	SecureStorage     bool
 	TokenFile         string
+	AuthConfig        string
 	Dir               string
 	Clean             bool
 	CacheDir          string
@@ -357,7 +358,7 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 			return nil, fmt.Errorf("Error checking sandbox tool: %s", err)
 		}
 	}
-	client, err := elan.New(ctx, opts.Storage, opts.SecureStorage, opts.TokenFile, "worker", elan.WithFailedConditionalWriteLogRate(opts.FailedConditionalWriteLogRate))
+	client, err := elan.New(ctx, opts.Storage, opts.SecureStorage, opts.TokenFile, opts.AuthConfig, "worker", elan.WithFailedConditionalWriteLogRate(opts.FailedConditionalWriteLogRate))
 	if err != nil {
 		return nil, err
 	}
@@ -434,7 +435,7 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 	if opts.Lucidity != "" {
 		w.lucidChan = make(chan *lpb.Worker, 100)
 		log.Notice("Dialling Lucidity...")
-		conn, err := grpcutil.Dial(opts.Lucidity, true, "", opts.TokenFile, "worker") // CA is currently not configurable.
+		conn, err := grpcutil.Dial(opts.Lucidity, true, "", opts.TokenFile, opts.AuthConfig, "worker") // CA is currently not configurable.
 		if err != nil {
 			return nil, fmt.Errorf("Failed to dial Lucidity server: %s", err)
 		}

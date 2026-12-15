@@ -25,9 +25,10 @@ import (
 var log = logging.MustGetLogger()
 
 type StorageOpts struct {
-	Storage   string `short:"s" long:"url" env:"STORAGE_URL" required:"true" description:"URL to connect to the CAS server on, e.g. localhost:7878"`
-	TLS       bool   `long:"tls" description:"Use TLS for communication with the storage server"`
-	TokenFile string `long:"token_file" env:"TOKEN_FILE" description:"File containing a pre-shared token to authenticate to storage server with."`
+	Storage    string `short:"s" long:"url" env:"STORAGE_URL" required:"true" description:"URL to connect to the CAS server on, e.g. localhost:7878"`
+	TLS        bool   `long:"tls" description:"Use TLS for communication with the storage server"`
+	TokenFile  string `long:"token_file" env:"TOKEN_FILE" description:"File containing a pre-shared token to authenticate to storage server with."`
+	AuthConfig string `long:"auth_config_file" env:"AUTH_CONFIG_FILE" description:"Config file for authentication. Overrides --token_file if set."`
 }
 
 type CacheOpts struct {
@@ -201,6 +202,7 @@ func main() {
 				Storage:         storage,
 				SecureStorage:   opts.Dual.Storage.TLS,
 				TokenFile:       opts.Dual.GRPC.TokenFile,
+				AuthConfig:      opts.Dual.GRPC.AuthConfig,
 				Dir:             dir,
 				Clean:           !opts.Dual.NoClean,
 				CacheDir:        opts.Dual.Cache.Dir,
@@ -242,6 +244,7 @@ func main() {
 			Storage:                       opts.Worker.Storage.Storage,
 			SecureStorage:                 opts.Worker.Storage.TLS,
 			TokenFile:                     opts.Worker.Storage.TokenFile,
+			AuthConfig:                    opts.Worker.Storage.AuthConfig,
 			Dir:                           opts.Worker.Dir,
 			Clean:                         !opts.Worker.NoClean,
 			CacheDir:                      opts.Worker.Cache.Dir,
@@ -313,6 +316,7 @@ func one(ctx context.Context) error {
 			Storage:       opts.One.Storage.Storage,
 			SecureStorage: opts.One.Storage.TLS,
 			TokenFile:     opts.One.Storage.TokenFile,
+			AuthConfig:    opts.One.Storage.AuthConfig,
 			Dir:           opts.One.Dir,
 			CacheDir:      opts.One.Cache.Dir,
 			CachePrefix:   opts.One.Cache.Prefix,
