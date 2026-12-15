@@ -8,21 +8,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/please-build/mettle/auth"
+	"google.golang.org/api/idtoken"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/oauth"
 	"google.golang.org/grpc/keepalive"
 )
 
 // Dial is a convenience function wrapping up some common gRPC functionality.
 // If the URL is prefixed by a protocol (grpc:// or grpcs://) that overrides the TLS flag.
 // The client type, if non-empty, is sent as the mettle-client-type header on all requests that don't already set one.
-func Dial(address string, tls bool, caFile, tokenFile, clientType string) (*grpc.ClientConn, error) {
+func Dial(address string, tls bool, caFile, tokenFile, authFile, clientType string) (*grpc.ClientConn, error) {
 	address, tls = parseAddress(address, tls)
-	return grpc.Dial(address, append(DialOptions(tokenFile, clientType), tlsOpt(tls, caFile))...)
+	return grpc.Dial(address, append(DialOptions(context.Background(), tokenFile, authFile, clientType), tlsOpt(tls, caFile))...)
 }
 
 // DialOptions returns some common dial options.
-func DialOptions(tokenFile, clientType string) []grpc.DialOption {
+func DialOptions(ctx context.Context, tokenFile, authFile, clientType string) []grpc.DialOption {
 	opts := []grpc.DialOption{
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(419430400)),
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
@@ -32,6 +35,15 @@ func DialOptions(tokenFile, clientType string) []grpc.DialOption {
 	}
 	if clientType != "" {
 		opts = append(opts, clientTypeDialOptions(clientType)...)
+	}
+	if authFile != "" {
+		if cfg := auth.MustLoadConfig(authFile); cfg.Google.ClientAuth {
+			idTokenSource, err := idtoken.NewTokenSource(ctx, cfg.Google.Audience)
+			if err != nil {
+				log.Fatalf("Failed to initialise Google ID token source: %s", err)
+			}
+			return append(opts, grpc.WithPerRPCCredentials(oauth.TokenSource(idTokenSource)))
+		}
 	}
 	if tokenFile == "" {
 		return opts
