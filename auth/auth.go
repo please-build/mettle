@@ -96,8 +96,6 @@ type Config struct {
 		Audience string `yaml:"audience"`
 		// The LRU cache size for tokens
 		CacheSize int `yaml:"cache_size"`
-		// Whether we should generate client tokens on requests
-		ClientAuth bool `yaml:"client_auth"`
 	} `yaml:"google"`
 
 	// Legacy static token support

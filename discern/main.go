@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/please-build/mettle/cli"
+	"github.com/please-build/mettle/grpcutil"
 	"github.com/please-build/mettle/purity/gc"
 	"github.com/please-build/mettle/rexclient"
 )
@@ -77,7 +78,7 @@ func main() {
 		}
 		return
 	}
-	client := rexclient.MustNew(ctx, opts.Storage.InstanceName, opts.Storage.Storage, opts.Storage.TLS, "", "", "discern")
+	client := rexclient.MustNew(ctx, opts.Storage.InstanceName, opts.Storage.Storage, opts.Storage.TLS, grpcutil.ClientCreds{}, "discern")
 	defer client.Close()
 	if cmd == "diff" {
 		diff(ctx, client)
@@ -316,7 +317,7 @@ func showOutput(ctx context.Context, client *client.Client, ar *pb.ActionResult,
 }
 
 func topn(ctx context.Context) error {
-	actions, err := gc.Sizes(ctx, opts.Storage.Storage, opts.Storage.InstanceName, "", "", opts.Storage.TLS, opts.TopN.N)
+	actions, err := gc.Sizes(ctx, opts.Storage.Storage, opts.Storage.InstanceName, grpcutil.ClientCreds{}, opts.Storage.TLS, opts.TopN.N)
 	if err != nil {
 		return err
 	}
@@ -334,7 +335,7 @@ func topn(ctx context.Context) error {
 }
 
 func mostused(ctx context.Context) error {
-	allBlobs, err := gc.BlobUsage(ctx, opts.Storage.Storage, opts.Storage.InstanceName, "", "", opts.Storage.TLS)
+	allBlobs, err := gc.BlobUsage(ctx, opts.Storage.Storage, opts.Storage.InstanceName, grpcutil.ClientCreds{}, opts.Storage.TLS)
 	if err != nil {
 		return err
 	}

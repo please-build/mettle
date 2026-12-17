@@ -18,6 +18,7 @@ go_library(
         "///third_party/go/golang.org_x_term//:term",
         "///third_party/go/google.golang.org_grpc//codes",
         "///third_party/go/google.golang.org_grpc//status",
+        "//grpcutil",
         "//proto/purity",
         "//rexclient",
     ],

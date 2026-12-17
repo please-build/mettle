@@ -6,6 +6,7 @@ go_binary(
         "///third_party/go/github.com_peterebden_go-cli-init_v4//flags",
         "///third_party/go/github.com_peterebden_go-cli-init_v4//logging",
         "//cli",
+        "//grpcutil",
         "//purity/gc",
     ],
 )

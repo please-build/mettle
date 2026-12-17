@@ -19,14 +19,14 @@ const CompressionThreshold = 1024
 
 // New creates a new remote execution client.
 // It automatically handles some things like compression.
-func New(ctx context.Context, instanceName, url string, tls bool, tokenFile, authFile, clientType string) (*client.Client, error) {
+func New(ctx context.Context, instanceName, url string, tls bool, creds grpcutil.ClientCreds, clientType string) (*client.Client, error) {
 	log.Notice("Dialling remote %s...", url)
 	client, err := client.NewClient(ctx, instanceName,
 		client.DialParams{
 			Service:            url,
 			NoSecurity:         !tls,
 			TransportCredsOnly: tls,
-			DialOpts:           grpcutil.DialOptions(ctx, tokenFile, authFile, clientType),
+			DialOpts:           grpcutil.DialOptions(ctx, creds, clientType),
 		},
 		client.UseBatchOps(true),
 		client.RetryTransient(),
@@ -44,8 +44,8 @@ func New(ctx context.Context, instanceName, url string, tls bool, tokenFile, aut
 }
 
 // MustNew is like New but dies on errors.
-func MustNew(ctx context.Context, instanceName, url string, tls bool, tokenFile, authFile, clientType string) *client.Client {
-	client, err := New(ctx, instanceName, url, tls, tokenFile, authFile, clientType)
+func MustNew(ctx context.Context, instanceName, url string, tls bool, creds grpcutil.ClientCreds, clientType string) *client.Client {
+	client, err := New(ctx, instanceName, url, tls, creds, clientType)
 	if err != nil {
 		log.Fatalf("Failed to contact remote server: %s", err)
 	}

@@ -46,6 +46,17 @@ type Opts struct {
 	AuthConfig string `long:"auth_config_file" env:"AUTH_CONFIG_FILE" description:"Config file for authentication. Overrides --token_file and --auth_all if set."`
 	TokenFile  string `long:"token_file" env:"TOKEN_FILE" description:"File containing a pre-shared token that clients must provide as authentication."`
 	AuthAll    bool   `long:"auth_all" description:"Require authentication on all RPCs (by default only on RPCs that mutate state)"`
+
+	IDTokenAudience string `long:"id_token_audience" env:"ID_TOKEN_AUDIENCE" description:"Authenticate outgoing connections with Google ID tokens for this audience. Replaces --token_file for outgoing connections."`
+}
+
+// ClientCreds returns the credentials this server uses for its outgoing connections.
+// --token_file may still be needed to authenticate incoming requests, so the audience takes precedence.
+func (opts Opts) ClientCreds() ClientCreds {
+	if opts.IDTokenAudience != "" {
+		return ClientCreds{IDTokenAudience: opts.IDTokenAudience}
+	}
+	return ClientCreds{TokenFile: opts.TokenFile}
 }
 
 // NewServer creates a new gRPC server with a standard set of interceptors.
