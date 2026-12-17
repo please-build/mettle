@@ -11,6 +11,8 @@ go_library(
         "///third_party/go/github.com_mostynb_go-grpc-compression//zstd",
         "///third_party/go/github.com_peterebden_go-cli-init_v4//logging",
         "///third_party/go/github.com_prometheus_client_golang//prometheus",
+        "///third_party/go/golang.org_x_oauth2//:oauth2",
+        "///third_party/go/google.golang.org_api//idtoken",
         "///third_party/go/google.golang.org_grpc//:grpc",
         "///third_party/go/google.golang.org_grpc//codes",
         "///third_party/go/google.golang.org_grpc//credentials",

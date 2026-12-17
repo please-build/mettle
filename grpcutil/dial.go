@@ -8,21 +8,49 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/oauth2"
+	"google.golang.org/api/idtoken"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 )
 
+// ClientCreds defines how a client authenticates to a server.
+type ClientCreds struct {
+	TokenFile       string `long:"token_file" env:"TOKEN_FILE" description:"File containing a static token to authenticate with"`
+	IDTokenAudience string `long:"id_token_audience" env:"ID_TOKEN_AUDIENCE" description:"Authenticate with Google ID tokens for this audience (uses Application Default Credentials)"`
+}
+
+// dialOptions returns the per-RPC credentials for these creds, if any.
+// The context must outlive the connection since it is used to refresh tokens.
+func (c ClientCreds) dialOptions(ctx context.Context) []grpc.DialOption {
+	if c.IDTokenAudience != "" && c.TokenFile != "" {
+		log.Fatalf("Cannot specify both --token_file and --id_token_audience")
+	} else if c.IDTokenAudience != "" {
+		ts, err := idtoken.NewTokenSource(ctx, c.IDTokenAudience)
+		if err != nil {
+			log.Fatalf("Failed to initialise Google ID token source: %s", err)
+		}
+		return []grpc.DialOption{grpc.WithPerRPCCredentials(tokenSourceCredProvider{ts})}
+	} else if c.TokenFile != "" {
+		return []grpc.DialOption{grpc.WithPerRPCCredentials(tokenCredProvider{
+			"authorization": "Bearer " + mustLoadToken(c.TokenFile),
+		})}
+	}
+	return nil
+}
+
 // Dial is a convenience function wrapping up some common gRPC functionality.
 // If the URL is prefixed by a protocol (grpc:// or grpcs://) that overrides the TLS flag.
 // The client type, if non-empty, is sent as the mettle-client-type header on all requests that don't already set one.
-func Dial(address string, tls bool, caFile, tokenFile, clientType string) (*grpc.ClientConn, error) {
+func Dial(ctx context.Context, address string, tls bool, caFile string, creds ClientCreds, clientType string) (*grpc.ClientConn, error) {
 	address, tls = parseAddress(address, tls)
-	return grpc.Dial(address, append(DialOptions(tokenFile, clientType), tlsOpt(tls, caFile))...)
+	return grpc.Dial(address, append(DialOptions(ctx, creds, clientType), tlsOpt(tls, caFile))...)
 }
 
 // DialOptions returns some common dial options.
-func DialOptions(tokenFile, clientType string) []grpc.DialOption {
+// The context must outlive any connections made with them.
+func DialOptions(ctx context.Context, creds ClientCreds, clientType string) []grpc.DialOption {
 	opts := []grpc.DialOption{
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(419430400)),
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
@@ -33,12 +61,7 @@ func DialOptions(tokenFile, clientType string) []grpc.DialOption {
 	if clientType != "" {
 		opts = append(opts, clientTypeDialOptions(clientType)...)
 	}
-	if tokenFile == "" {
-		return opts
-	}
-	return append(opts, grpc.WithPerRPCCredentials(tokenCredProvider{
-		"authorization": "Bearer " + mustLoadToken(tokenFile),
-	}))
+	return append(opts, creds.dialOptions(ctx)...)
 }
 
 func tlsOpt(useTLS bool, caFile string) grpc.DialOption {
@@ -92,4 +115,21 @@ func (cred tokenCredProvider) GetRequestMetadata(ctx context.Context, uri ...str
 
 func (cred tokenCredProvider) RequireTransportSecurity() bool {
 	return false // Allow these to be provided over an insecure channel; this facilitates e.g. service meshes like Istio.
+}
+
+// tokenSourceCredProvider supplies tokens from an oauth2.TokenSource without requiring transport security.
+type tokenSourceCredProvider struct {
+	oauth2.TokenSource
+}
+
+func (cred tokenSourceCredProvider) GetRequestMetadata(ctx context.Context, uri ...string) (map[string]string, error) {
+	token, err := cred.Token()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"authorization": token.Type() + " " + token.AccessToken}, nil
+}
+
+func (cred tokenSourceCredProvider) RequireTransportSecurity() bool {
+	return false // As above, this facilitates service meshes.
 }

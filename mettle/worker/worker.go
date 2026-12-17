@@ -168,7 +168,7 @@ type Opts struct {
 	Name              string // Defaults to the hostname if empty.
 	Storage           string
 	SecureStorage     bool
-	TokenFile         string
+	Creds             grpcutil.ClientCreds
 	Dir               string
 	Clean             bool
 	CacheDir          string
@@ -179,6 +179,7 @@ type Opts struct {
 	Sandbox           string
 	AltSandbox        string
 	Lucidity          string
+	LucidityAudience  string // ID token audience for Lucidity; if it matches the storage audience it's possible to re-use tokens across them which may be suboptimal from a security perspective.
 	PromGatewayURL    string
 	PrimaryRedis      *redis.Client
 	ReadRedis         *redis.Client
@@ -357,7 +358,7 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 			return nil, fmt.Errorf("Error checking sandbox tool: %s", err)
 		}
 	}
-	client, err := elan.New(ctx, opts.Storage, opts.SecureStorage, opts.TokenFile, "worker", elan.WithFailedConditionalWriteLogRate(opts.FailedConditionalWriteLogRate))
+	client, err := elan.New(ctx, opts.Storage, opts.SecureStorage, opts.Creds, "worker", elan.WithFailedConditionalWriteLogRate(opts.FailedConditionalWriteLogRate))
 	if err != nil {
 		return nil, err
 	}
@@ -434,7 +435,13 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 	if opts.Lucidity != "" {
 		w.lucidChan = make(chan *lpb.Worker, 100)
 		log.Notice("Dialling Lucidity...")
-		conn, err := grpcutil.Dial(opts.Lucidity, true, "", opts.TokenFile, "worker") // CA is currently not configurable.
+		creds := grpcutil.ClientCreds{TokenFile: opts.Creds.TokenFile}
+		if opts.LucidityAudience != "" {
+			creds = grpcutil.ClientCreds{IDTokenAudience: opts.LucidityAudience}
+		} else if opts.Creds.IDTokenAudience != "" {
+			return nil, fmt.Errorf("--lucidity_audience must be set when using ID tokens")
+		}
+		conn, err := grpcutil.Dial(ctx, opts.Lucidity, true, "", creds, "worker") // CA is currently not configurable.
 		if err != nil {
 			return nil, fmt.Errorf("Failed to dial Lucidity server: %s", err)
 		}

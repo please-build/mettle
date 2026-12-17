@@ -25,9 +25,9 @@ import (
 var log = logging.MustGetLogger()
 
 type StorageOpts struct {
-	Storage   string `short:"s" long:"url" env:"STORAGE_URL" required:"true" description:"URL to connect to the CAS server on, e.g. localhost:7878"`
-	TLS       bool   `long:"tls" description:"Use TLS for communication with the storage server"`
-	TokenFile string `long:"token_file" env:"TOKEN_FILE" description:"File containing a pre-shared token to authenticate to storage server with."`
+	Storage string `short:"s" long:"url" env:"STORAGE_URL" required:"true" description:"URL to connect to the CAS server on, e.g. localhost:7878"`
+	TLS     bool   `long:"tls" description:"Use TLS for communication with the storage server"`
+	grpcutil.ClientCreds
 }
 
 type CacheOpts struct {
@@ -58,6 +58,7 @@ var opts = struct {
 		Name                          string                  `short:"n" long:"name" description:"Name of this worker"`
 		Browser                       string                  `long:"browser" env:"BROWSER_URL" description:"Base URL for browser service (only used to construct informational user messages"`
 		Lucidity                      string                  `long:"lucidity" description:"URL of Lucidity server to report to"`
+		LucidityAudience              string                  `long:"lucidity_audience" env:"LUCIDITY_AUDIENCE" description:"ID token audience for Lucidity. Required with --storage_id_token_audience."`
 		PromGateway                   string                  `long:"prom_gateway" default:"" description:"Gateway URL to push Prometheus updates to."`
 		Sandbox                       string                  `long:"sandbox" description:"Location of tool to sandbox build actions with"`
 		AltSandbox                    string                  `long:"alt_sandbox" description:"Location of tool to sandbox build actions with that don't explicitly request it"`
@@ -200,7 +201,7 @@ func main() {
 				Name:            fmt.Sprintf("%s-%d", opts.InstanceName, i),
 				Storage:         storage,
 				SecureStorage:   opts.Dual.Storage.TLS,
-				TokenFile:       opts.Dual.GRPC.TokenFile,
+				Creds:           opts.Dual.GRPC.ClientCreds(),
 				Dir:             dir,
 				Clean:           !opts.Dual.NoClean,
 				CacheDir:        opts.Dual.Cache.Dir,
@@ -241,7 +242,7 @@ func main() {
 			Name:                          opts.Worker.Name,
 			Storage:                       opts.Worker.Storage.Storage,
 			SecureStorage:                 opts.Worker.Storage.TLS,
-			TokenFile:                     opts.Worker.Storage.TokenFile,
+			Creds:                         opts.Worker.Storage.ClientCreds,
 			Dir:                           opts.Worker.Dir,
 			Clean:                         !opts.Worker.NoClean,
 			CacheDir:                      opts.Worker.Cache.Dir,
@@ -252,6 +253,7 @@ func main() {
 			Sandbox:                       opts.Worker.Sandbox,
 			AltSandbox:                    opts.Worker.AltSandbox,
 			Lucidity:                      opts.Worker.Lucidity,
+			LucidityAudience:              opts.Worker.LucidityAudience,
 			PromGatewayURL:                opts.Worker.PromGateway,
 			PrimaryRedis:                  primaryRedis,
 			ReadRedis:                     readRedis,
@@ -312,7 +314,7 @@ func one(ctx context.Context) error {
 			Name:          "mettle-one",
 			Storage:       opts.One.Storage.Storage,
 			SecureStorage: opts.One.Storage.TLS,
-			TokenFile:     opts.One.Storage.TokenFile,
+			Creds:         opts.One.Storage.ClientCreds,
 			Dir:           opts.One.Dir,
 			CacheDir:      opts.One.Cache.Dir,
 			CachePrefix:   opts.One.Cache.Prefix,

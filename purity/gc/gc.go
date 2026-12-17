@@ -19,6 +19,7 @@ import (
 	"github.com/peterebden/go-cli-init/v4/logging"
 	"github.com/sirupsen/logrus"
 
+	"github.com/please-build/mettle/grpcutil"
 	ppb "github.com/please-build/mettle/proto/purity"
 	"github.com/please-build/mettle/rexclient"
 )
@@ -30,18 +31,18 @@ var logr = logrus.New()
 const eternity = 1000000 * time.Hour
 
 // RunForever runs indefinitely, periodically hitting the remote server and possibly GC'ing it.
-func RunForever(ctx context.Context, url, instanceName, tokenFile string, tls bool, minAge, frequency time.Duration, replicationFactor int) {
+func RunForever(ctx context.Context, url, instanceName string, creds grpcutil.ClientCreds, tls bool, minAge, frequency time.Duration, replicationFactor int) {
 	for range time.NewTicker(frequency).C {
-		if err := Run(ctx, url, instanceName, tokenFile, tls, minAge, replicationFactor, false); err != nil {
+		if err := Run(ctx, url, instanceName, creds, tls, minAge, replicationFactor, false); err != nil {
 			log.Error("Failed to GC: %s", err)
 		}
 	}
 }
 
 // Run runs once against the remote servers and triggers a GC if needed.
-func Run(ctx context.Context, url, instanceName, tokenFile string, tls bool, minAge time.Duration, replicationFactor int, dryRun bool) error {
+func Run(ctx context.Context, url, instanceName string, creds grpcutil.ClientCreds, tls bool, minAge time.Duration, replicationFactor int, dryRun bool) error {
 	start := time.Now()
-	gc, err := newCollector(ctx, url, instanceName, tokenFile, tls, dryRun, minAge)
+	gc, err := newCollector(ctx, url, instanceName, creds, tls, dryRun, minAge)
 	if err != nil {
 		return err
 	} else if err := gc.LoadAllBlobs(ctx); err != nil {
@@ -62,8 +63,8 @@ func Run(ctx context.Context, url, instanceName, tokenFile string, tls bool, min
 }
 
 // Delete deletes a series of build actions from the remote server.
-func Delete(ctx context.Context, url, instanceName, tokenFile string, tls bool, actions []*pb.Digest) error {
-	gc, err := newCollector(ctx, url, instanceName, tokenFile, tls, false, 0)
+func Delete(ctx context.Context, url, instanceName string, creds grpcutil.ClientCreds, tls bool, actions []*pb.Digest) error {
+	gc, err := newCollector(ctx, url, instanceName, creds, tls, false, 0)
 	if err != nil {
 		return err
 	}
@@ -71,8 +72,8 @@ func Delete(ctx context.Context, url, instanceName, tokenFile string, tls bool, 
 }
 
 // Clean cleans any build actions referencing missing blobs from the server.
-func Clean(ctx context.Context, url, instanceName, tokenFile string, tls, dryRun bool) error {
-	gc, err := newCollector(ctx, url, instanceName, tokenFile, tls, dryRun, eternity)
+func Clean(ctx context.Context, url, instanceName string, creds grpcutil.ClientCreds, tls, dryRun bool) error {
+	gc, err := newCollector(ctx, url, instanceName, creds, tls, dryRun, eternity)
 	if err != nil {
 		return err
 	} else if err := gc.LoadAllBlobs(ctx); err != nil {
@@ -86,8 +87,8 @@ func Clean(ctx context.Context, url, instanceName, tokenFile string, tls, dryRun
 }
 
 // Sizes returns the sizes of the top N actions.
-func Sizes(ctx context.Context, url, instanceName, tokenFile string, tls bool, n int) ([]Action, error) {
-	gc, err := newCollector(ctx, url, instanceName, tokenFile, tls, true, eternity)
+func Sizes(ctx context.Context, url, instanceName string, creds grpcutil.ClientCreds, tls bool, n int) ([]Action, error) {
+	gc, err := newCollector(ctx, url, instanceName, creds, tls, true, eternity)
 	if err != nil {
 		return nil, err
 	} else if err := gc.LoadAllBlobs(ctx); err != nil {
@@ -99,8 +100,8 @@ func Sizes(ctx context.Context, url, instanceName, tokenFile string, tls bool, n
 }
 
 // Replicate re-replicates any underreplicated blobs.
-func Replicate(ctx context.Context, url, instanceName, tokenFile string, tls bool, replicationFactor int, dryRun bool) error {
-	gc, err := newCollector(ctx, url, instanceName, tokenFile, tls, dryRun, eternity)
+func Replicate(ctx context.Context, url, instanceName string, creds grpcutil.ClientCreds, tls bool, replicationFactor int, dryRun bool) error {
+	gc, err := newCollector(ctx, url, instanceName, creds, tls, dryRun, eternity)
 	if err != nil {
 		return err
 	} else if err := gc.LoadAllBlobs(ctx); err != nil {
@@ -110,8 +111,8 @@ func Replicate(ctx context.Context, url, instanceName, tokenFile string, tls boo
 }
 
 // BlobUsage returns the a series of blobs for analysis of how much they're used.
-func BlobUsage(ctx context.Context, url, instanceName, tokenFile string, tls bool) ([]Blob, error) {
-	gc, err := newCollector(ctx, url, instanceName, tokenFile, tls, true, eternity)
+func BlobUsage(ctx context.Context, url, instanceName string, creds grpcutil.ClientCreds, tls bool) ([]Blob, error) {
+	gc, err := newCollector(ctx, url, instanceName, creds, tls, true, eternity)
 	if err != nil {
 		return nil, err
 	} else if err := gc.LoadAllBlobs(ctx); err != nil {
@@ -147,8 +148,8 @@ type collector struct {
 	parallelism       int
 }
 
-func newCollector(ctx context.Context, url, instanceName, tokenFile string, tls, dryRun bool, minAge time.Duration) (*collector, error) {
-	client, err := rexclient.New(ctx, instanceName, url, tls, tokenFile, "purity")
+func newCollector(ctx context.Context, url, instanceName string, creds grpcutil.ClientCreds, tls, dryRun bool, minAge time.Duration) (*collector, error) {
+	client, err := rexclient.New(ctx, instanceName, url, tls, creds, "purity")
 	if err != nil {
 		return nil, err
 	}
