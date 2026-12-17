@@ -179,7 +179,7 @@ type Opts struct {
 	Sandbox           string
 	AltSandbox        string
 	Lucidity          string
-	LucidityAudience  string // ID token audience for Lucidity; must differ from the storage audience.
+	LucidityAudience  string // ID token audience for Lucidity; if it matches the storage audience it's possible to re-use tokens across them which may be suboptimal from a security perspective.
 	PromGatewayURL    string
 	PrimaryRedis      *redis.Client
 	ReadRedis         *redis.Client
