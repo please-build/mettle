@@ -347,7 +347,7 @@ func getExecutions(ctx context.Context, opts grpcutil.Opts, apiURL string, connT
 		log.Notice("No API URL provided, will not request inflight executions")
 		return map[string]*job{}, nil
 	}
-	conn, err := grpcutil.Dial(apiURL, connTLS, opts.CertFile, opts.ClientCreds(), "apiserver")
+	conn, err := grpcutil.Dial(ctx, apiURL, connTLS, opts.CertFile, opts.ClientCreds(), "apiserver")
 	if err != nil {
 		return nil, err
 	}

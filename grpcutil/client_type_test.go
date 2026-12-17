@@ -106,7 +106,7 @@ func TestServerMetricsClientType(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lis, s := NewServer(t.Context(), Opts{Host: "127.0.0.1"})
-			conn, err := Dial(serve(t, lis, s), false, "", ClientCreds{}, tc.clientType)
+			conn, err := Dial(t.Context(), serve(t, lis, s), false, "", ClientCreds{}, tc.clientType)
 			require.NoError(t, err)
 			t.Cleanup(func() { conn.Close() })
 
@@ -169,13 +169,13 @@ func TestProxyClientType(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			backend := &recordingHealth{}
-			backendConn, err := Dial(serveBackend(t, backend), false, "", ClientCreds{}, tc.backendType)
+			backendConn, err := Dial(t.Context(), serveBackend(t, backend), false, "", ClientCreds{}, tc.backendType)
 			require.NoError(t, err)
 			t.Cleanup(func() { backendConn.Close() })
 
 			lis, s := NewServer(t.Context(), Opts{Host: "127.0.0.1", NoHealth: true, ProxyName: "flair"})
 			hpb.RegisterHealthServer(s, forwardingHealth{backend: hpb.NewHealthClient(backendConn)})
-			conn, err := Dial(serve(t, lis, s), false, "", ClientCreds{}, tc.incoming)
+			conn, err := Dial(t.Context(), serve(t, lis, s), false, "", ClientCreds{}, tc.incoming)
 			require.NoError(t, err)
 			t.Cleanup(func() { conn.Close() })
 

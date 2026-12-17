@@ -48,19 +48,20 @@ want to have more than the minimum number of instances of it (hopefully more tha
 
 func main() {
 	_, info := cli.ParseFlagsOrDie("Flair", &opts, &opts.Logging)
+	ctx := context.Background()
 	go cli.ServeAdmin("flair", opts.Admin, info)
-	cr := newReplicator(opts.Geometry, opts.Replicas, opts.LoadBalance)
-	ar := newReplicator(opts.AssetGeometry, opts.Replicas, opts.LoadBalance)
-	er := newReplicator(opts.ExecutorGeometry, opts.Replicas, opts.LoadBalance)
-	rpc.ServeForever(context.Background(), opts.GRPC, cr, ar, er, time.Duration(opts.Timeout))
+	cr := newReplicator(ctx, opts.Geometry, opts.Replicas, opts.LoadBalance)
+	ar := newReplicator(ctx, opts.AssetGeometry, opts.Replicas, opts.LoadBalance)
+	er := newReplicator(ctx, opts.ExecutorGeometry, opts.Replicas, opts.LoadBalance)
+	rpc.ServeForever(ctx, opts.GRPC, cr, ar, er, time.Duration(opts.Timeout))
 }
 
-func newReplicator(geometry map[string]string, replicas int, loadBalance bool) *trie.Replicator {
+func newReplicator(ctx context.Context, geometry map[string]string, replicas int, loadBalance bool) *trie.Replicator {
 	if len(geometry) == 0 {
 		return nil
 	}
 	t := trie.New(func(address string) (*grpc.ClientConn, error) {
-		return grpcutil.Dial(address, opts.ConnTLS, opts.CA, opts.GRPC.ClientCreds(), "flair")
+		return grpcutil.Dial(ctx, address, opts.ConnTLS, opts.CA, opts.GRPC.ClientCreds(), "flair")
 	})
 	if err := t.AddAll(geometry); err != nil {
 		log.Fatalf("Failed to create trie for provided geometry: %s", err)

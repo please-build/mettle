@@ -43,9 +43,9 @@ func (c ClientCreds) dialOptions(ctx context.Context) []grpc.DialOption {
 // Dial is a convenience function wrapping up some common gRPC functionality.
 // If the URL is prefixed by a protocol (grpc:// or grpcs://) that overrides the TLS flag.
 // The client type, if non-empty, is sent as the mettle-client-type header on all requests that don't already set one.
-func Dial(address string, tls bool, caFile string, creds ClientCreds, clientType string) (*grpc.ClientConn, error) {
+func Dial(ctx context.Context, address string, tls bool, caFile string, creds ClientCreds, clientType string) (*grpc.ClientConn, error) {
 	address, tls = parseAddress(address, tls)
-	return grpc.Dial(address, append(DialOptions(context.Background(), creds, clientType), tlsOpt(tls, caFile))...)
+	return grpc.Dial(address, append(DialOptions(ctx, creds, clientType), tlsOpt(tls, caFile))...)
 }
 
 // DialOptions returns some common dial options.

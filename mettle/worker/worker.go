@@ -441,7 +441,7 @@ func initialiseWorker(ctx context.Context, opts Opts) (*worker, error) {
 		} else if opts.Creds.IDTokenAudience != "" {
 			return nil, fmt.Errorf("--lucidity_audience must be set when using ID tokens")
 		}
-		conn, err := grpcutil.Dial(opts.Lucidity, true, "", creds, "worker") // CA is currently not configurable.
+		conn, err := grpcutil.Dial(ctx, opts.Lucidity, true, "", creds, "worker") // CA is currently not configurable.
 		if err != nil {
 			return nil, fmt.Errorf("Failed to dial Lucidity server: %s", err)
 		}
