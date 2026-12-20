@@ -188,7 +188,8 @@ func loadAuth(ctx context.Context, opts Opts) *auth.Authenticator {
 
 func unaryAuthInterceptor(authenticator *auth.Authenticator) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
-		if err := authenticator.AuthRPC(ctx, info.FullMethod); err != nil {
+		ctx, err := authenticator.AuthRPC(ctx, info.FullMethod)
+		if err != nil {
 			return nil, err
 		}
 		return handler(ctx, req)
@@ -197,9 +198,13 @@ func unaryAuthInterceptor(authenticator *auth.Authenticator) grpc.UnaryServerInt
 
 func streamAuthInterceptor(authenticator *auth.Authenticator) grpc.StreamServerInterceptor {
 	return func(srv interface{}, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-		if err := authenticator.AuthRPC(ss.Context(), info.FullMethod); err != nil {
+		ctx, err := authenticator.AuthRPC(ss.Context(), info.FullMethod)
+		if err != nil {
 			return err
 		}
-		return handler(srv, ss)
+		return handler(srv, &contextStream{
+			ServerStream: ss,
+			ctx:          ctx,
+		})
 	}
 }

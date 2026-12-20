@@ -289,7 +289,7 @@ func TestAuthRPC(t *testing.T) {
 		"google int email":     {google, withAuth(t, "Bearer intemail"), casReadMethod, codes.Unauthenticated, "invalid type for email claim (was int)"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := tc.auth.AuthRPC(tc.ctx, tc.method)
+			_, err := tc.auth.AuthRPC(tc.ctx, tc.method)
 			assert.Equal(t, tc.code, status.Code(err))
 			if tc.err == "" {
 				assert.NoError(t, err)
@@ -298,6 +298,12 @@ func TestAuthRPC(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("HasPermission", func(t *testing.T) {
+		ctx, err := static.AuthRPC(withAuth(t), casReadMethod)
+		assert.NoError(t, err)
+		assert.True(t, HasPermission(ctx, CASRead))
+	})
 }
 
 func TestAuthRPCGoogleTokenExpired(t *testing.T) {
@@ -307,7 +313,7 @@ func TestAuthRPCGoogleTokenExpired(t *testing.T) {
 			Claims:  map[string]any{"email": builderPrincipal},
 		},
 	})
-	err := a.AuthRPC(withAuth(t, "Bearer expired"), casReadMethod)
+	_, err := a.AuthRPC(withAuth(t, "Bearer expired"), casReadMethod)
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 	assert.ErrorContains(t, err, "token has expired")
 	assert.False(t, a.lruCache.Contains("expired"), "expired token should be evicted from the cache")
@@ -316,7 +322,7 @@ func TestAuthRPCGoogleTokenExpired(t *testing.T) {
 func TestAuthRPCGoogleTokenInvalid(t *testing.T) {
 	a := newGoogleAuthenticator(t, nil)
 	// Not a JWT, so this fails to parse before any network access is attempted; no concern of calling out to the Google JWKS server.
-	err := a.AuthRPC(withAuth(t, "Bearer notajwt"), casReadMethod)
+	_, err := a.AuthRPC(withAuth(t, "Bearer notajwt"), casReadMethod)
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 	assert.ErrorContains(t, err, "validate token")
 	assert.False(t, a.lruCache.Contains("notajwt"))
@@ -324,6 +330,10 @@ func TestAuthRPCGoogleTokenInvalid(t *testing.T) {
 
 func TestAuthRPCNilAuthenticator(t *testing.T) {
 	var a *Authenticator
-	assert.NoError(t, a.AuthRPC(t.Context(), casWriteMethod))
-	assert.NoError(t, a.AuthRPC(withAuth(t, "Bearer whatever"), unregisteredMethod))
+	ctx, err := a.AuthRPC(t.Context(), casWriteMethod)
+	assert.NoError(t, err)
+	assert.True(t, HasPermission(ctx, CASWrite))
+	ctx, err = a.AuthRPC(withAuth(t, "Bearer whatever"), unregisteredMethod)
+	assert.NoError(t, err)
+	assert.False(t, HasPermission(ctx, unregisteredMethod))
 }
