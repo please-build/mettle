@@ -37,6 +37,7 @@ go_library(
         "///third_party/go/google.golang.org_grpc//codes",
         "///third_party/go/google.golang.org_grpc//health/grpc_health_v1",
         "///third_party/go/google.golang.org_grpc//status",
+        "//auth",
         "//grpcutil",
         "//proto/purity",
         "//rexclient",

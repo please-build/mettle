@@ -17,6 +17,7 @@ go_library(
         "///third_party/go/google.golang.org_grpc//health/grpc_health_v1",
         "///third_party/go/google.golang.org_grpc//metadata",
         "///third_party/go/google.golang.org_grpc//status",
+        "//auth",
         "//flair/trie",
         "//grpcutil",
         "//proto/purity",

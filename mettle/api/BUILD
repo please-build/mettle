@@ -19,6 +19,7 @@ go_library(
         "///third_party/go/google.golang.org_grpc//codes",
         "///third_party/go/google.golang.org_grpc//metadata",
         "///third_party/go/google.golang.org_grpc//status",
+        "//auth",
         "//grpcutil",
         "//mettle/common",
         "//proto/mettle",
