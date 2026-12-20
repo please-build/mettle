@@ -800,6 +800,7 @@ func (w *worker) execute(ctx context.Context, req *pb.ExecuteRequest, action *pb
 			}
 		}()
 	}
+	unstampedDigest := unstampedActionDigest(action, command)
 	command.Arguments = w.addSandbox(command)
 	start := time.Now()
 	w.metadata.ExecutionStartTimestamp = toTimestamp(start)
@@ -969,6 +970,32 @@ func (w *worker) execute(ctx context.Context, req *pb.ExecuteRequest, action *pb
 	logr.WithFields(logrus.Fields{
 		"hash": w.actionDigest.Hash,
 	}).Debug("Uploaded action result")
+
+	// If the action was stamped, we upload it under the unstamped digest as well.
+	// This is a behaviour from Please that we currently need to retain, and generally workers will be the
+	// only thing able to write to the AC so it must happen here (unless we manage to completely drop this feature).
+	if unstampedDigest != nil {
+		if _, err := w.client.UpdateActionResult(ctx, &pb.UpdateActionResultRequest{
+			InstanceName: w.instanceName,
+			ActionDigest: unstampedDigest,
+			ActionResult: ar,
+			ResultsCachePolicy: &pb.ResultsCachePolicy{
+				Priority: resultsCachePriority(req.SkipCacheLookup),
+			},
+		}); err != nil {
+			logr.WithFields(logrus.Fields{
+				"hash":         unstampedDigest.Hash,
+				"stamped_hash": w.actionDigest.Hash,
+			}).WithError(err).Error("Failed to upload unstamped action result")
+			// This is not fatal, we have uploaded the real action result.
+		} else {
+			logr.WithFields(logrus.Fields{
+				"hash":         unstampedDigest.Hash,
+				"stamped_hash": w.actionDigest.Hash,
+			}).Debug("Uploaded unstamped action result")
+		}
+	}
+
 	return &pb.ExecuteResponse{
 		Status: &rpcstatus.Status{Code: int32(codes.OK)},
 		Result: ar,
@@ -1439,4 +1466,28 @@ func commandPath(command *pb.Command) string {
 		return arg // Let exec deal with this later
 	}
 	return path
+}
+
+// unstampedActionDigest returns the unstamped digest for an action, if it is stamped, otherwise nil.
+func unstampedActionDigest(action *pb.Action, command *pb.Command) *pb.Digest {
+	if !slices.ContainsFunc(command.EnvironmentVariables, func(env *pb.Command_EnvironmentVariable) bool {
+		return env.Name == "STAMP"
+	}) {
+		return nil
+	}
+	// Don't modify the originals
+	action = proto.Clone(action).(*pb.Action)
+	command = proto.Clone(command).(*pb.Command)
+	command.EnvironmentVariables = slices.DeleteFunc(command.EnvironmentVariables, func(env *pb.Command_EnvironmentVariable) bool {
+		switch env.Name {
+		case "STAMP", "STAMP_FILE", "SCM_REVISION", "SCM_DESCRIBE", "SCM_COMMIT_DATE":
+			return true
+		default:
+			return false
+		}
+	})
+	commandDigest, _ := digest.NewFromMessage(command)
+	action.CommandDigest = commandDigest.ToProto()
+	actionDigest, _ := digest.NewFromMessage(action)
+	return actionDigest.ToProto()
 }
