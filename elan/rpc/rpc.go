@@ -46,6 +46,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/please-build/mettle/auth"
 	"github.com/please-build/mettle/grpcutil"
 	ppb "github.com/please-build/mettle/proto/purity"
 	"github.com/please-build/mettle/rexclient"
@@ -246,7 +247,7 @@ func (s *server) GetCapabilities(ctx context.Context, req *pb.GetCapabilitiesReq
 				pb.DigestFunction_SHA256,
 			},
 			ActionCacheUpdateCapabilities: &pb.ActionCacheUpdateCapabilities{
-				UpdateEnabled: true,
+				UpdateEnabled: auth.HasPermission(ctx, auth.ACWrite),
 			},
 			CachePriorityCapabilities: &pb.PriorityCapabilities{
 				Priorities: []*pb.PriorityCapabilities_PriorityRange{

@@ -31,6 +31,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/please-build/mettle/auth"
 	"github.com/please-build/mettle/grpcutil"
 	"github.com/please-build/mettle/mettle/common"
 	"github.com/please-build/mettle/rexclient"
@@ -1105,4 +1106,26 @@ func TestPubSubOptsHelpShowsEnvVars(t *testing.T) {
 	flags.NewParser(&opts, flags.None).WriteHelp(&buf)
 	assert.Contains(t, buf.String(), "[$API_NUM_POLLERS]")
 	assert.Contains(t, buf.String(), "[$API_SUBSCRIPTION]")
+}
+
+func TestGetCapabilitiesExecEnabled(t *testing.T) {
+	const getCapabilitiesMethod = "/build.bazel.remote.execution.v2.Capabilities/GetCapabilities"
+	for name, tc := range map[string]struct {
+		permissions []string
+		expected    bool
+	}{
+		"read only":  {[]string{auth.Capabilities, auth.ExecuteRead}, false},
+		"read write": {[]string{auth.Capabilities, auth.ExecuteRead, auth.ExecuteWrite}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := auth.MustNewAuthenticator(t.Context(), &auth.Config{Roles: map[string]auth.Role{
+				"anonymous": {Permissions: tc.permissions, Principals: []string{auth.AnonymousPrincipal}},
+			}})
+			ctx, err := a.AuthRPC(t.Context(), getCapabilitiesMethod)
+			require.NoError(t, err)
+			caps, err := newTestServer().GetCapabilities(ctx, &pb.GetCapabilitiesRequest{})
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, caps.ExecutionCapabilities.ExecEnabled)
+		})
+	}
 }

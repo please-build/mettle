@@ -38,6 +38,23 @@ const (
 	WorkersWrite = "workers:write"
 )
 
+var allPermissions = []string{
+	CASRead,
+	CASWrite,
+	ACRead,
+	ACWrite,
+	ExecuteRead,
+	ExecuteWrite,
+	Fetch,
+	Bootstrap,
+	Capabilities,
+	GC,
+	Reflection,
+	Health,
+	WorkersRead,
+	WorkersWrite,
+}
+
 // The anonymous role
 const anonymous = "anonymous"
 
@@ -199,17 +216,17 @@ func MustNewAuthenticator(ctx context.Context, cfg *Config) *Authenticator {
 // AuthRPC returns nil if the given RPC is allowed to be called with this set of permissions, otherwise a gRPC status error
 // describing why not: Unauthenticated if credentials are missing or invalid, PermissionDenied if they are insufficient.
 // A nil Authenticator permits all RPCs.
-func (auth *Authenticator) AuthRPC(ctx context.Context, method string) error {
+func (auth *Authenticator) AuthRPC(ctx context.Context, method string) (context.Context, error) {
 	if auth == nil {
-		return nil
+		return withPermissions(ctx, allPermissions), nil
 	}
 	required, present := auth.methods[method]
 	if !present {
-		return status.Errorf(codes.PermissionDenied, "unregistered method %s", method)
+		return nil, status.Errorf(codes.PermissionDenied, "unregistered method %s", method)
 	}
 	principal, err := auth.findPrincipal(ctx)
 	if err != nil {
-		return status.Error(codes.Unauthenticated, err.Error())
+		return nil, status.Error(codes.Unauthenticated, err.Error())
 	}
 	// Anonymous callers get Unauthenticated so clients know that providing credentials may help.
 	code := codes.PermissionDenied
@@ -218,12 +235,12 @@ func (auth *Authenticator) AuthRPC(ctx context.Context, method string) error {
 	}
 	permissions, present := auth.principals[principal]
 	if !present {
-		return status.Errorf(code, "principal %s is not authorized", principal)
+		return nil, status.Errorf(code, "principal %s is not authorized", principal)
 	}
 	if !slices.Contains(permissions, required) {
-		return status.Errorf(code, "principal %s is not authorized to call %s (needs %s, has [%s])", principal, method, required, strings.Join(permissions, ", "))
+		return nil, status.Errorf(code, "principal %s is not authorized to call %s (needs %s, has [%s])", principal, method, required, strings.Join(permissions, ", "))
 	}
-	return nil // Allowed!
+	return withPermissions(ctx, permissions), nil // Allowed!
 }
 
 // findPrincipal returns the principal for an incoming request
@@ -279,4 +296,19 @@ func (auth *Authenticator) validateIDToken(ctx context.Context, token string) (*
 	}
 	auth.lruCache.Add(token, payload)
 	return payload, nil
+}
+
+type contextPermissionKey struct{}
+
+// HasPermission returns true if the given context has a particular permission
+func HasPermission(ctx context.Context, permission string) bool {
+	if permissions, ok := ctx.Value(contextPermissionKey{}).([]string); ok {
+		return slices.Contains(permissions, permission)
+	}
+	return false
+}
+
+// withPermissions returns a context with the given set of allowed permissions
+func withPermissions(ctx context.Context, permissions []string) context.Context {
+	return context.WithValue(ctx, contextPermissionKey{}, permissions)
 }

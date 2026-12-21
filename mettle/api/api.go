@@ -29,6 +29,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/please-build/mettle/auth"
 	"github.com/please-build/mettle/grpcutil"
 	"github.com/please-build/mettle/mettle/common"
 	"github.com/please-build/mettle/rexclient"
@@ -383,7 +384,7 @@ func (s *server) GetCapabilities(ctx context.Context, req *pb.GetCapabilitiesReq
 	return &pb.ServerCapabilities{
 		ExecutionCapabilities: &pb.ExecutionCapabilities{
 			DigestFunction: pb.DigestFunction_SHA256,
-			ExecEnabled:    true,
+			ExecEnabled:    auth.HasPermission(ctx, auth.ExecuteWrite),
 		},
 		LowApiVersion:  &semver.SemVer{Major: 2, Minor: 0},
 		HighApiVersion: &semver.SemVer{Major: 2, Minor: 12},

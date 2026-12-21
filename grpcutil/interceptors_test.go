@@ -143,7 +143,7 @@ static:
 				{withToken("s3cr3t"), tc.rightToken},
 			} {
 				for _, method := range everything {
-					if err := a.AuthRPC(caller.ctx, method); slices.Contains(caller.allowed, method) {
+					if _, err := a.AuthRPC(caller.ctx, method); slices.Contains(caller.allowed, method) {
 						assert.NoError(t, err, method)
 					} else {
 						assert.Error(t, err, method)
