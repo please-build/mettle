@@ -61,7 +61,9 @@ go_test(
         "///third_party/go/github.com_sirupsen_logrus//hooks/test",
         "///third_party/go/github.com_stretchr_testify//assert",
         "///third_party/go/github.com_stretchr_testify//require",
+        "///third_party/go/google.golang.org_protobuf//proto",
         "///third_party/go/google.golang.org_protobuf//types/known/durationpb",
+        "//elan/rpc",
         "//rexclient",
     ],
 )
