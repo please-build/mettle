@@ -46,6 +46,7 @@ go_test(
         "///third_party/go/google.golang.org_grpc//:grpc",
         "///third_party/go/google.golang.org_grpc//codes",
         "///third_party/go/google.golang.org_grpc//status",
+        "//auth",
         "//grpcutil",
         "//mettle/common",
         "//proto/mettle",

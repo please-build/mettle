@@ -142,7 +142,7 @@ func (s *server) GetCapabilities(ctx context.Context, req *pb.GetCapabilitiesReq
 	if s.exeReplicator != nil {
 		caps.ExecutionCapabilities = &pb.ExecutionCapabilities{
 			DigestFunction: pb.DigestFunction_SHA256,
-			UpdateEnabled:  auth.HasPermission(ctx, auth.ExecutionWrite),
+			ExecEnabled:    auth.HasPermission(ctx, auth.ExecuteWrite),
 		}
 	}
 	return caps, nil

@@ -62,6 +62,7 @@ go_test(
         "///third_party/go/google.golang.org_genproto_googleapis_bytestream//:bytestream",
         "///third_party/go/google.golang.org_grpc//codes",
         "///third_party/go/google.golang.org_grpc//status",
+        "//auth",
         "//grpcutil",
     ],
 )
