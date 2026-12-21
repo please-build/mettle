@@ -39,6 +39,27 @@ func TestUnstampedActionDigest(t *testing.T) {
 		action, command := stampTestAction(t, false)
 		assert.Nil(t, unstampedActionDigest(action, command))
 	})
+
+	t.Run("invariant to stamp variables", func(t *testing.T) {
+		action, command := stampTestAction(t, true)
+		expected := unstampedActionDigest(action, command)
+		action, command = stampTestActionWith(t, true, func(env map[string]string) {
+			env["SCM_COMMIT_DATE"] = "20261221"
+			env["SCM_DESCRIBE"] = "v11.24.0"
+			env["SCM_REVISION"] = "0bd2b4bba7ad4d3d5a2c1e0e5ee4b1c4e3b8f6a2"
+		})
+		assertProtoEqual(t, expected, unstampedActionDigest(action, command))
+	})
+
+	t.Run("changes with other variables", func(t *testing.T) {
+		action, command := stampTestAction(t, true)
+		original := unstampedActionDigest(action, command)
+		action, command = stampTestActionWith(t, true, func(env map[string]string) {
+			env["RULE_HASH"] = "b3RoZXI"
+			env["STAMP"] = "b3RoZXI"
+		})
+		assert.False(t, proto.Equal(original, unstampedActionDigest(action, command)))
+	})
 }
 
 func TestExecuteStoresUnstampedResult(t *testing.T) {
@@ -93,6 +114,12 @@ const stampTestRevision = "e791e6ac0f4c2373459a3c20f33a0c230c7bdc1a"
 // The stamped and unstamped versions differ only in the variables that Please adds for stamped targets.
 func stampTestAction(t *testing.T, stamped bool) (*pb.Action, *pb.Command) {
 	t.Helper()
+	return stampTestActionWith(t, stamped, func(map[string]string) {})
+}
+
+// stampTestActionWith is like stampTestAction but allows modifying the environment variables.
+func stampTestActionWith(t *testing.T, stamped bool, modify func(env map[string]string)) (*pb.Action, *pb.Command) {
+	t.Helper()
 	env := map[string]string{
 		"OUT":       "out.txt",
 		"PATH":      "~/bin:/usr/local/bin:/usr/bin:/bin",
@@ -106,6 +133,7 @@ func stampTestAction(t *testing.T, stamped bool) (*pb.Action, *pb.Command) {
 		env["STAMP"] = "c3RhbXA"
 		env["STAMP_FILE"] = ".stamp_test"
 	}
+	modify(env)
 	command := &pb.Command{
 		Arguments:   []string{"/bin/sh", "-c", `printf "%s" "$SCM_REVISION" > "$OUT"`},
 		OutputPaths: []string{"out.txt"},
